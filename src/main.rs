@@ -14,7 +14,7 @@ use rune::{
     WindowOptions,
 };
 
-use model::{State, ThemeMode};
+use model::{State, Tab, ThemeMode};
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
@@ -22,17 +22,16 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             ui::paste_clipboard_to_shelf(tx);
             true
         }
-        Key::Command('f') => {
-            s.search_open = true;
-            s.search.focused = true;
-            true
-        }
         Key::Command('z') => {
             s.undo();
             true
         }
         Key::Command('a') => {
-            s.select_all_visible();
+            s.select_all();
+            true
+        }
+        Key::Command('t') => {
+            s.cycle_theme();
             true
         }
         Key::Command('w') => {
@@ -43,21 +42,31 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             tx.quit();
             true
         }
-        Key::Escape => {
-            if s.search_open {
-                s.search_open = false;
-                s.search.focused = false;
-                s.search.clear();
-                true
-            } else if s.settings_open {
-                s.settings_open = false;
-                true
-            } else if !s.selected.is_empty() {
-                s.selected.clear();
+        Key::Tab => {
+            s.tab = match s.tab {
+                Tab::Shelf => Tab::Clipboard,
+                Tab::Clipboard => Tab::Shelf,
+            };
+            s.preview_id = None;
+            true
+        }
+        Key::Text(ref t) if t == " " => {
+            if s.tab == Tab::Shelf {
+                s.toggle_space_preview();
                 true
             } else {
                 false
             }
+        }
+        Key::Escape => {
+            if s.preview_id.is_some() {
+                s.preview_id = None;
+            } else if !s.selected.is_empty() {
+                s.selected.clear();
+            } else {
+                tx.close_window();
+            }
+            true
         }
         Key::Backspace | Key::Delete if !s.selected.is_empty() => {
             s.remove_selected();
@@ -94,7 +103,7 @@ fn toggle_window(handle: &AppHandle<State>) {
     }
 }
 
-/// Crisp 44×44 (2× for 22pt) rounded shelf tray glyph.
+/// Minimal 44×44 (2×) rounded shelf glyph for the system tray.
 fn tray_icon() -> TrayIcon {
     const SIZE: u32 = 44;
     let mut pixels = vec![0u8; (SIZE * SIZE * 4) as usize];
@@ -102,7 +111,6 @@ fn tray_icon() -> TrayIcon {
         for x in 0..SIZE {
             let fx = x as f32;
             let fy = y as f32;
-            // Rounded outer frame [6..38, 8..36] with 2.5px stroke + shelf bar at y=25..28
             let in_outer = (6.0..=38.0).contains(&fx) && (8.0..=36.0).contains(&fy);
             let in_inner = (9.0..=35.0).contains(&fx) && (11.0..=33.0).contains(&fy);
             let corner_cut = (fx < 9.0 && fy < 11.0)
@@ -111,10 +119,9 @@ fn tray_icon() -> TrayIcon {
                 || (fx > 35.0 && fy > 33.0);
             let on_frame = in_outer && !in_inner && !corner_cut;
             let on_shelf = (9.0..=35.0).contains(&fx) && (24.0..=26.5).contains(&fy);
-            let on_handle = (17.0..=27.0).contains(&fx) && (29.5..=31.5).contains(&fy);
-            let alpha = if on_frame || on_shelf || on_handle { 240u8 } else { 0u8 };
+            let alpha = if on_frame || on_shelf { 235u8 } else { 0u8 };
             let idx = ((y * SIZE + x) * 4) as usize;
-            pixels[idx..idx + 4].copy_from_slice(&[240, 244, 250, alpha]);
+            pixels[idx..idx + 4].copy_from_slice(&[236, 236, 238, alpha]);
         }
     }
     TrayIcon::rgba(SIZE, SIZE, pixels).template(true)
@@ -122,12 +129,12 @@ fn tray_icon() -> TrayIcon {
 
 fn tray_menu() -> Vec<TrayItem> {
     vec![
-        TrayItem::action("toggle", "Show / Hide Shelf"),
-        TrayItem::action("paste", "Paste Clipboard to Shelf"),
-        TrayItem::action("top", "Toggle Always on Top"),
-        TrayItem::action("clear", "Clear Unlocked Items"),
+        TrayItem::action("toggle", "Show / Hide (Alt+Shift+Y)"),
+        TrayItem::action("paste", "Paste Clipboard"),
+        TrayItem::action("theme", "Switch Theme"),
+        TrayItem::action("clear", "Clear Unlocked"),
         TrayItem::Separator,
-        TrayItem::action("quit", "Quit Shelf"),
+        TrayItem::action("quit", "Quit"),
     ]
 }
 
@@ -157,12 +164,6 @@ fn main() {
                 s.settings.theme = ThemeMode::Dark;
                 s.populate_demo_scene();
             }),
-            ("grid", |s| {
-                s.persist = false;
-                s.settings.theme = ThemeMode::Dark;
-                s.settings.grid_view = true;
-                s.populate_demo_scene();
-            }),
             ("light", |s| {
                 s.persist = false;
                 s.settings.theme = ThemeMode::Light;
@@ -174,19 +175,19 @@ fn main() {
                 s.populate_demo_scene();
                 s.drop_over = true;
                 s.incoming_paths = vec![
-                    PathBuf::from("Deck-v2.pdf"),
-                    PathBuf::from("Hero.png"),
+                    PathBuf::from("Q4-Deck.pdf"),
+                    PathBuf::from("Budget-2026.xlsx"),
                     PathBuf::from("Notes.md"),
                 ];
             }),
-            ("settings", |s| {
+            ("clipboard", |s| {
                 s.persist = false;
                 s.settings.theme = ThemeMode::Dark;
                 s.populate_demo_scene();
-                s.settings_open = true;
+                s.tab = Tab::Clipboard;
             }),
         ],
-        ..AppSpec::new("Shelf", (384.0, 568.0), init_state, ui::view)
+        ..AppSpec::new("Shelf", (264.0, 420.0), init_state, ui::view)
     };
 
     let mut app = App::new(spec)
@@ -194,7 +195,7 @@ fn main() {
             borderless: true,
             transparent: true,
             always_on_top: true,
-            min_size: Some((308.0, 360.0)),
+            min_size: Some((244.0, 260.0)),
             ..Default::default()
         })
         .keep_running()
@@ -223,7 +224,7 @@ fn main() {
     if !headless {
         let tray_handle = app.handle();
         let spec = TraySpec::new("dev.rayd3v.shelf", "Shelf", tray_icon())
-            .tooltip("Shelf — Floating File & Snippet Holder")
+            .tooltip("Shelf (Alt+Shift+Y)")
             .menu(tray_menu());
         if let Ok(tray) = Tray::new(spec, move |event| match event {
             TrayEvent::Activate { .. } => toggle_window(&tray_handle),
@@ -233,7 +234,7 @@ fn main() {
                     tray_handle.open();
                     tray_handle.update(|_, tx| ui::paste_clipboard_to_shelf(tx));
                 }
-                "top" => tray_handle.update(|s, _| s.toggle_always_on_top()),
+                "theme" => tray_handle.update(|s, _| s.cycle_theme()),
                 "clear" => tray_handle.update(|s, _| s.clear_unlocked()),
                 "quit" => tray_handle.quit(),
                 _ => {}
@@ -257,7 +258,7 @@ mod tests {
         let mut rt = Runtime::new(
             State::new_in_memory(),
             ui::view,
-            (340.0, 500.0),
+            (264.0, 420.0),
             Env::new(true, 2.0),
         );
         rt.frame(0.0);
@@ -265,24 +266,21 @@ mod tests {
     }
 
     #[test]
-    fn dropping_single_and_multiple_files_stacks_and_splits() {
+    fn dropping_files_stacks_and_splits() {
         let mut rt = run();
         assert!(rt.find("empty-state").is_some());
 
-        // Single file drop
         rt.drop_files(vec!["/docs/report.pdf".into()], None);
         rt.frame(1.0 / 60.0);
         assert_eq!(rt.state.items.len(), 1);
         assert!(rt.find("empty-state").is_none());
 
-        // Multi-file drop auto-stacks
         rt.drop_files(vec!["/img/a.png".into(), "/img/b.png".into()], None);
         rt.frame(2.0 / 60.0);
         assert_eq!(rt.state.items.len(), 2);
         let stack_id = rt.state.items[0].id;
         assert!(matches!(rt.state.items[0].kind, model::ItemKind::Stack { .. }));
 
-        // Split stack into 2 individual items
         rt.update(|s, _| s.split_stack(stack_id));
         rt.frame(3.0 / 60.0);
         assert_eq!(rt.state.items.len(), 3);
@@ -300,41 +298,38 @@ mod tests {
         rt.update(|s, _| s.toggle_pin(keep_id));
         rt.frame(2.0 / 60.0);
 
-        // Dragging out temp removes it; dragging out pinned keep keeps it.
         rt.update(|s, _| s.finish_drag(temp_id, DragOutcome::Copied));
         assert_eq!(rt.state.items.len(), 1);
         rt.update(|s, _| s.finish_drag(keep_id, DragOutcome::Copied));
         assert_eq!(rt.state.items.len(), 1);
 
-        // Undo brings temp back
         rt.update(|s, _| s.undo());
         assert_eq!(rt.state.items.len(), 2);
 
-        // Clear unlocked keeps pinned item
         rt.update(|s, _| s.clear_unlocked());
         assert_eq!(rt.state.items.len(), 1);
         assert_eq!(rt.state.items[0].id, keep_id);
     }
 
     #[test]
-    fn paste_clipboard_creates_snippet_and_filters_work() {
+    fn paste_records_clipboard_history_and_tabs_switch() {
         let board = clipboard::memory();
         board.set_content(ClipboardContent::new("https://github.com/anomalyco/rune"));
         let mut rt = run();
         rt.use_clipboard(&board);
         rt.frame(0.0);
 
-        let (px, py) = rt.find("btn-paste").expect("paste button");
-        rt.pointer_down(px, py);
-        rt.pointer_up(px, py);
+        rt.update(|_, tx| ui::paste_clipboard_to_shelf(tx));
         rt.frame(1.0 / 60.0);
         rt.frame(2.0 / 60.0);
         assert_eq!(rt.state.items.len(), 1);
-        assert!(matches!(rt.state.items[0].kind, model::ItemKind::Text { .. }));
+        assert_eq!(rt.state.clipboard.len(), 1);
 
-        // Filter to Files hides the snippet
-        rt.update(|s, _| s.filter = model::Filter::Files);
+        let (cx, cy) = rt.find("tab-clipboard").expect("clipboard tab");
+        rt.pointer_down(cx, cy);
+        rt.pointer_up(cx, cy);
         rt.frame(3.0 / 60.0);
-        assert!(rt.find("empty-state").is_some());
+        assert_eq!(rt.state.tab, Tab::Clipboard);
+        assert!(rt.find("clipboard-list").is_some());
     }
 }

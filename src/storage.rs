@@ -3,18 +3,43 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Settings, ShelfItem};
+use crate::model::{ClipboardEntry, Settings, ShelfItem};
 
 #[derive(Serialize, Deserialize)]
 struct PersistedShelf {
     version: u32,
     settings: Settings,
     items: Vec<ShelfItem>,
+    #[serde(default)]
+    clipboard: Vec<ClipboardEntry>,
 }
 
-/// Platform-native app data path (`%APPDATA%\Shelf\shelf.json` on Windows,
-/// `~/Library/Application Support/Shelf/shelf.json` on macOS, `$XDG_DATA_HOME/shelf/shelf.json` on Linux).
+/// Portable-first storage path:
+/// Uses `shelf-data.json` beside the executable when that folder is writable (portable mode),
+/// falling back to the OS app-data directory when installed in a read-only location.
 pub fn data_path() -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let portable = dir.join("shelf-data.json");
+        if portable.exists() || is_dir_writable(dir) {
+            return Some(portable);
+        }
+    }
+    os_data_path()
+}
+
+fn is_dir_writable(dir: &Path) -> bool {
+    let probe = dir.join(".shelf-write-probe");
+    if fs::write(&probe, b"").is_ok() {
+        let _ = fs::remove_file(&probe);
+        true
+    } else {
+        false
+    }
+}
+
+fn os_data_path() -> Option<PathBuf> {
     #[cfg(target_os = "windows")]
     {
         std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("Shelf").join("shelf.json"))
@@ -38,41 +63,26 @@ pub fn data_path() -> Option<PathBuf> {
     }
 }
 
-pub fn load() -> Option<(Settings, Vec<ShelfItem>)> {
+pub fn load() -> Option<(Settings, Vec<ShelfItem>, Vec<ClipboardEntry>)> {
     let path = data_path()?;
     let raw = fs::read_to_string(path).ok()?;
     let data: PersistedShelf = serde_json::from_str(&raw).ok()?;
-    Some((data.settings, data.items))
+    Some((data.settings, data.items, data.clipboard))
 }
 
-pub fn save(settings: &Settings, items: &[ShelfItem]) {
+pub fn save(settings: &Settings, items: &[ShelfItem], clipboard: &[ClipboardEntry]) {
     let Some(path) = data_path() else { return };
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
     let payload = PersistedShelf {
-        version: 1,
+        version: 2,
         settings: settings.clone(),
         items: items.to_vec(),
+        clipboard: clipboard.to_vec(),
     };
     if let Ok(json) = serde_json::to_string_pretty(&payload) {
         let _ = fs::write(path, json);
-    }
-}
-
-pub fn format_bytes(bytes: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = KB * 1024.0;
-    const GB: f64 = MB * 1024.0;
-    let b = bytes as f64;
-    if b >= GB {
-        format!("{:.1} GB", b / GB)
-    } else if b >= MB {
-        format!("{:.1} MB", b / MB)
-    } else if b >= KB {
-        format!("{:.0} KB", b / KB)
-    } else {
-        format!("{bytes} B")
     }
 }
 
@@ -90,11 +100,4 @@ pub fn inspect_path(path: &Path) -> (Option<u64>, bool, bool) {
 pub fn file_name(path: &Path) -> String {
     path.file_name()
         .map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
-}
-
-pub fn parent_hint(path: &Path) -> String {
-    path.parent()
-        .and_then(|p| p.file_name())
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }
