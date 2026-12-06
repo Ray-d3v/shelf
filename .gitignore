@@ -4,3 +4,5 @@
 .DS_Store
 Thumbs.db
 snaps/
+demo/node_modules/
+demo/.remotion/
