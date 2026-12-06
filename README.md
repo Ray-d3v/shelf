@@ -5,11 +5,18 @@ A clean, lightweight, native floating file & snippet shelf inspired by macOS's *
 Zero Electron, zero WebView, `#![forbid(unsafe_code)]`, GPU-rendered with 0 frames drawn at rest.
 
 <p align="center">
+  <img src="assets/demo.gif" alt="Shelf Floating Window Demo" width="100%" />
+</p>
+
+<details>
+<summary>Floating Shelf UI Views (Dark List · Visual Grid · Light · Empty)</summary>
+<p align="center">
   <img src="assets/preview-dark.png" alt="Shelf Dark List" width="24%" />
   <img src="assets/preview-grid.png" alt="Shelf Visual Grid" width="24%" />
   <img src="assets/preview-light.png" alt="Shelf Light Mode" width="24%" />
   <img src="assets/preview-empty.png" alt="Shelf Empty State" width="24%" />
 </p>
+</details>
 
 ## Features
 
