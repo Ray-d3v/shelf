@@ -1,6 +1,7 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rune::{Color, DragItem, DragOutcome, TextEdit, WindowHandle, oklch};
+use rune::{Color, DragItem, DragOutcome, Image, ImageCache, TextEdit, Waker, WindowHandle, oklch};
 use serde::{Deserialize, Serialize};
 
 use crate::storage;
@@ -25,7 +26,7 @@ impl ThemeMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::System => "System",
+            Self::System => "Auto",
             Self::Dark => "Dark",
             Self::Light => "Light",
         }
@@ -45,6 +46,8 @@ pub struct Settings {
     pub always_on_top: bool,
     pub auto_remove_on_drag: bool,
     pub auto_stack_drops: bool,
+    #[serde(default)]
+    pub grid_view: bool,
     pub compact: bool,
     pub theme: ThemeMode,
 }
@@ -55,6 +58,7 @@ impl Default for Settings {
             always_on_top: true,
             auto_remove_on_drag: true,
             auto_stack_drops: true,
+            grid_view: false,
             compact: false,
             theme: ThemeMode::System,
         }
@@ -65,28 +69,17 @@ impl Default for Settings {
 pub enum Filter {
     All,
     Files,
-    Images,
-    Docs,
     Text,
     Pinned,
 }
 
 impl Filter {
-    pub const ALL: &'static [Self] = &[
-        Self::All,
-        Self::Files,
-        Self::Images,
-        Self::Docs,
-        Self::Text,
-        Self::Pinned,
-    ];
+    pub const ALL: &'static [Self] = &[Self::All, Self::Files, Self::Text, Self::Pinned];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::All => "All",
             Self::Files => "Files",
-            Self::Images => "Images",
-            Self::Docs => "Docs",
             Self::Text => "Snippets",
             Self::Pinned => "Pinned",
         }
@@ -102,6 +95,7 @@ pub enum Category {
     Media,
     Folder,
     Stack,
+    Link,
     Text,
     Other,
 }
@@ -125,32 +119,28 @@ impl Category {
         }
     }
 
-    pub fn badge(self, path: Option<&Path>) -> String {
-        match self {
-            Self::Folder => "DIR".into(),
-            Self::Stack => "STK".into(),
-            Self::Text => "TXT".into(),
-            _ => path
-                .and_then(|p| p.extension())
-                .and_then(|e| e.to_str())
-                .map(|e| e.chars().take(4).collect::<String>().to_ascii_uppercase())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "FILE".into()),
-        }
+    pub fn is_image_path(path: &Path) -> bool {
+        Self::from_path(path, false) == Self::Image
     }
 
-    pub fn tint(self, dark: bool) -> Color {
-        let l = if dark { 0.72 } else { 0.50 };
+    /// Luminous OKLab top/bottom gradient pair for tactile squircle icon tiles.
+    pub fn tile_gradient(self, dark: bool) -> (Color, Color) {
+        let (lt, lb, c) = if dark {
+            (0.62, 0.44, 0.17)
+        } else {
+            (0.68, 0.52, 0.16)
+        };
         match self {
-            Self::Image => oklch(l, 0.16, 300.0),   // Violet
-            Self::Doc => oklch(l, 0.17, 25.0),      // Coral / PDF red
-            Self::Code => oklch(l, 0.16, 235.0),    // Crisp blue
-            Self::Archive => oklch(l, 0.15, 75.0),  // Amber
-            Self::Media => oklch(l, 0.17, 345.0),   // Rose
-            Self::Folder => oklch(l, 0.14, 210.0),  // Sky
-            Self::Stack => oklch(l, 0.16, 160.0),   // Emerald
-            Self::Text => oklch(l, 0.14, 145.0),    // Mint
-            Self::Other => oklch(l, 0.04, 250.0),   // Neutral slate
+            Self::Image => (oklch(lt, c, 305.0), oklch(lb, c, 275.0)),      // Iris / Violet
+            Self::Doc => (oklch(lt, c, 28.0), oklch(lb, c, 12.0)),          // Coral / Crimson
+            Self::Code => (oklch(lt, c, 240.0), oklch(lb, c, 260.0)),       // Cobalt
+            Self::Archive => (oklch(lt, 0.15, 78.0), oklch(lb, 0.15, 58.0)),// Warm Amber
+            Self::Media => (oklch(lt, c, 350.0), oklch(lb, c, 328.0)),      // Rose
+            Self::Folder => (oklch(lt, 0.14, 222.0), oklch(lb, 0.14, 238.0)),// Sky
+            Self::Stack => (oklch(lt, 0.15, 168.0), oklch(lb, 0.15, 192.0)), // Emerald / Teal
+            Self::Link => (oklch(lt, 0.15, 208.0), oklch(lb, 0.15, 232.0)),  // Cerulean
+            Self::Text => (oklch(lt, 0.13, 152.0), oklch(lb, 0.13, 172.0)),  // Sage / Mint
+            Self::Other => (oklch(0.54, 0.02, 260.0), oklch(0.40, 0.02, 260.0)),
         }
     }
 }
@@ -187,7 +177,14 @@ impl ShelfItem {
         match &self.kind {
             ItemKind::File { path, is_dir, .. } => Category::from_path(path, *is_dir),
             ItemKind::Stack { .. } => Category::Stack,
-            ItemKind::Text { .. } => Category::Text,
+            ItemKind::Text { content } => {
+                let t = content.trim();
+                if t.starts_with("http://") || t.starts_with("https://") {
+                    Category::Link
+                } else {
+                    Category::Text
+                }
+            }
         }
     }
 
@@ -198,8 +195,12 @@ impl ShelfItem {
             ItemKind::Text { content } => {
                 let first = content.lines().find(|l| !l.trim().is_empty()).unwrap_or(content);
                 let trimmed = first.trim();
-                let mut chars = trimmed.chars();
-                let preview: String = chars.by_ref().take(48).collect();
+                let clean = trimmed
+                    .strip_prefix("https://")
+                    .or_else(|| trimmed.strip_prefix("http://"))
+                    .unwrap_or(trimmed);
+                let mut chars = clean.chars();
+                let preview: String = chars.by_ref().take(46).collect();
                 if chars.next().is_some() {
                     format!("{preview}…")
                 } else {
@@ -220,6 +221,12 @@ impl ShelfItem {
                 } else if let Some(b) = size {
                     parts.push(storage::format_bytes(*b));
                 }
+                if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                    let up = ext.to_ascii_uppercase();
+                    if !up.is_empty() && up.len() <= 5 {
+                        parts.push(up);
+                    }
+                }
                 let parent = storage::parent_hint(path);
                 if !parent.is_empty() {
                     parts.push(parent);
@@ -228,28 +235,24 @@ impl ShelfItem {
             }
             ItemKind::Stack { paths, total_size, .. } => {
                 if *total_size > 0 {
-                    format!("{} items · {}", paths.len(), storage::format_bytes(*total_size))
+                    format!("{} files · {}", paths.len(), storage::format_bytes(*total_size))
                 } else {
-                    format!("{} items", paths.len())
+                    format!("{} files", paths.len())
                 }
             }
             ItemKind::Text { content } => {
-                let lines = content.lines().count().max(1);
-                let chars = content.chars().count();
-                if lines > 1 {
-                    format!("{lines} lines · {chars} chars")
+                if self.category() == Category::Link {
+                    "Web link".into()
                 } else {
-                    format!("Snippet · {chars} chars")
+                    let lines = content.lines().count().max(1);
+                    let chars = content.chars().count();
+                    if lines > 1 {
+                        format!("{lines} lines · {chars} chars")
+                    } else {
+                        format!("Snippet · {chars} chars")
+                    }
                 }
             }
-        }
-    }
-
-    pub fn badge(&self) -> String {
-        match &self.kind {
-            ItemKind::File { path, .. } => self.category().badge(Some(path)),
-            ItemKind::Stack { paths, .. } => format!("×{}", paths.len()),
-            ItemKind::Text { .. } => "TXT".into(),
         }
     }
 
@@ -279,20 +282,6 @@ impl ShelfItem {
             Filter::Pinned => self.pinned,
             Filter::Text => matches!(self.kind, ItemKind::Text { .. }),
             Filter::Files => matches!(self.kind, ItemKind::File { .. } | ItemKind::Stack { .. }),
-            Filter::Images => match &self.kind {
-                ItemKind::File { path, is_dir, .. } => Category::from_path(path, *is_dir) == Category::Image,
-                ItemKind::Stack { paths, .. } => paths.iter().any(|p| Category::from_path(p, false) == Category::Image),
-                ItemKind::Text { .. } => false,
-            },
-            Filter::Docs => match &self.kind {
-                ItemKind::File { path, is_dir, .. } => {
-                    matches!(Category::from_path(path, *is_dir), Category::Doc | Category::Code)
-                }
-                ItemKind::Stack { paths, .. } => paths.iter().any(|p| {
-                    matches!(Category::from_path(p, false), Category::Doc | Category::Code)
-                }),
-                ItemKind::Text { .. } => false,
-            },
         }
     }
 
@@ -331,6 +320,8 @@ pub struct State {
     pub next_id: u64,
     pub persist: bool,
     pub window: Option<WindowHandle>,
+    pub image_cache: Option<ImageCache>,
+    pub thumbs: HashMap<PathBuf, Image>,
 }
 
 impl Default for State {
@@ -357,6 +348,8 @@ impl State {
             next_id: 1,
             persist: false,
             window: None,
+            image_cache: None,
+            thumbs: HashMap::new(),
         }
     }
 
@@ -379,6 +372,38 @@ impl State {
             s.next_id = max_id + 1;
         }
         s
+    }
+
+    pub fn init_image_cache(&mut self, waker: Waker) {
+        if self.image_cache.is_none() {
+            self.image_cache = Some(ImageCache::new(waker));
+        }
+        self.warm_thumbnails();
+    }
+
+    pub fn warm_thumbnails(&mut self) {
+        let Some(cache) = &self.image_cache else { return };
+        for item in &self.items {
+            match &item.kind {
+                ItemKind::File { path, exists: true, .. } if Category::is_image_path(path) => {
+                    self.thumbs
+                        .entry(path.clone())
+                        .or_insert_with(|| cache.file(path, 96.0, 2.0));
+                }
+                ItemKind::Stack { paths, .. } => {
+                    if let Some(first) = paths.iter().find(|p| Category::is_image_path(p) && p.exists()) {
+                        self.thumbs
+                            .entry(first.clone())
+                            .or_insert_with(|| cache.file(first, 96.0, 2.0));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    pub fn thumbnail_for(&self, path: &Path) -> Option<&Image> {
+        self.thumbs.get(path).filter(|img| img.size().is_some())
     }
 
     pub fn save_if_enabled(&self) {
@@ -417,7 +442,7 @@ impl State {
                 }
             }
             let first_name = storage::file_name(&paths[0]);
-            let title = format!("{first_name} + {} more", paths.len() - 1);
+            let title = format!("{first_name} + {}", paths.len() - 1);
             let id = self.alloc_id();
             self.items.insert(
                 0,
@@ -437,7 +462,6 @@ impl State {
         } else {
             let mut added = 0usize;
             for path in paths {
-                // Skip exact duplicate file already on the shelf
                 let already = self.items.iter().any(|i| {
                     matches!(&i.kind, ItemKind::File { path: p, .. } if p == path)
                 });
@@ -470,6 +494,7 @@ impl State {
                 self.status = Some("Already on shelf".into());
             }
         }
+        self.warm_thumbnails();
         self.save_if_enabled();
     }
 
@@ -490,7 +515,7 @@ impl State {
             },
         );
         self.sort_pinned_first();
-        self.status = Some("Saved clipboard snippet".into());
+        self.status = Some("Saved snippet".into());
         self.save_if_enabled();
     }
 
@@ -504,6 +529,18 @@ impl State {
         }
     }
 
+    pub fn remove_selected(&mut self) {
+        if self.selected.is_empty() {
+            return;
+        }
+        self.push_undo();
+        let count = self.selected.len();
+        let ids = std::mem::take(&mut self.selected);
+        self.items.retain(|i| !ids.contains(&i.id));
+        self.status = Some(format!("Removed {count} items"));
+        self.save_if_enabled();
+    }
+
     pub fn toggle_pin(&mut self, id: u64) {
         if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
             item.pinned = !item.pinned;
@@ -513,6 +550,25 @@ impl State {
             self.status = Some(format!("{label} {title}"));
             self.save_if_enabled();
         }
+    }
+
+    pub fn toggle_pin_selected(&mut self) {
+        if self.selected.is_empty() {
+            return;
+        }
+        let all_pinned = self
+            .items
+            .iter()
+            .filter(|i| self.selected.contains(&i.id))
+            .all(|i| i.pinned);
+        for item in &mut self.items {
+            if self.selected.contains(&item.id) {
+                item.pinned = !all_pinned;
+            }
+        }
+        self.sort_pinned_first();
+        self.status = Some(if all_pinned { "Unpinned selected".into() } else { "Pinned selected".into() });
+        self.save_if_enabled();
     }
 
     pub fn toggle_stack_expand(&mut self, id: u64) {
@@ -548,6 +604,7 @@ impl State {
                 },
             );
         }
+        self.warm_thumbnails();
         self.status = Some(format!("Split into {} items", paths.len()));
         self.save_if_enabled();
     }
@@ -583,7 +640,7 @@ impl State {
                 total_size = total_size.saturating_add(sz);
             }
         }
-        let title = format!("{} + {} more", storage::file_name(&paths[0]), paths.len() - 1);
+        let title = format!("{} + {}", storage::file_name(&paths[0]), paths.len() - 1);
         let id = self.alloc_id();
         self.items.insert(
             0,
@@ -624,14 +681,14 @@ impl State {
         let before = self.items.len();
         let unlocked = self.items.iter().filter(|i| !i.pinned).count();
         if unlocked == 0 {
-            self.status = Some("No unlocked items to clear".into());
+            self.status = Some("No unlocked items".into());
             return;
         }
         self.push_undo();
         self.items.retain(|i| i.pinned);
         self.selected.retain(|id| self.items.iter().any(|i| i.id == *id));
         let cleared = before - self.items.len();
-        self.status = Some(format!("Cleared {cleared} items (Ctrl+Z to undo)"));
+        self.status = Some(format!("Cleared {cleared} items"));
         self.save_if_enabled();
     }
 
@@ -639,7 +696,7 @@ impl State {
         if let Some(prev) = self.undo_stack.pop() {
             self.items = prev;
             self.selected.clear();
-            self.status = Some("Restored previous shelf".into());
+            self.status = Some("Restored".into());
             self.save_if_enabled();
         }
     }
@@ -650,15 +707,19 @@ impl State {
             win.set_always_on_top(self.settings.always_on_top);
         }
         self.status = Some(if self.settings.always_on_top {
-            "Always on top: On".into()
+            "Pinned above windows".into()
         } else {
-            "Always on top: Off".into()
+            "Floating normally".into()
         });
         self.save_if_enabled();
     }
 
+    pub fn toggle_grid_view(&mut self) {
+        self.settings.grid_view = !self.settings.grid_view;
+        self.save_if_enabled();
+    }
+
     pub fn build_drag_item(&self, id: u64, bg: Color) -> Option<DragItem> {
-        // If dragging one of multiple selected items, drag all selected items together!
         let ids: Vec<u64> = if self.selected.len() > 1 && self.selected.contains(&id) {
             self.selected.clone()
         } else {
@@ -723,9 +784,9 @@ impl State {
             self.items.retain(|i| !removable.contains(&i.id));
             self.selected.retain(|s| !removable.contains(s));
             self.status = Some(if count == 1 {
-                "Delivered & cleared (Ctrl+Z to undo)".into()
+                "Delivered & cleared".into()
             } else {
-                format!("Delivered {count} items (Ctrl+Z to undo)")
+                format!("Delivered {count} items")
             });
             self.save_if_enabled();
         }
@@ -753,15 +814,9 @@ impl State {
                 },
             ),
             (
-                true,
-                ItemKind::Text {
-                    content: "https://github.com/anomalyco/rune".into(),
-                },
-            ),
-            (
                 false,
                 ItemKind::Stack {
-                    title: "Q4-Deck.pdf + 3 more".into(),
+                    title: "Q4-Deck.pdf + 3".into(),
                     paths: vec![
                         PathBuf::from("Docs/Q4-Deck.pdf"),
                         PathBuf::from("Docs/Budget-2026.xlsx"),
@@ -770,6 +825,12 @@ impl State {
                     ],
                     total_size: 14_820_000,
                     expanded: false,
+                },
+            ),
+            (
+                true,
+                ItemKind::Text {
+                    content: "https://github.com/anomalyco/rune".into(),
                 },
             ),
             (
@@ -784,7 +845,7 @@ impl State {
             (
                 false,
                 ItemKind::File {
-                    path: PathBuf::from("Releases/shelf-v0.1.0.zip"),
+                    path: PathBuf::from("Releases/shelf-v0.2.0.zip"),
                     size: Some(4_910_000),
                     is_dir: false,
                     exists: true,

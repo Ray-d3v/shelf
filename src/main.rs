@@ -60,10 +60,7 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         Key::Backspace | Key::Delete if !s.selected.is_empty() => {
-            let ids = s.selected.clone();
-            for id in ids {
-                s.remove_item(id);
-            }
+            s.remove_selected();
             true
         }
         _ => false,
@@ -148,6 +145,7 @@ fn main() {
 
     let headless = is_headless();
     let spec = AppSpec::<State> {
+        setup: Some(|s, waker| s.init_image_cache(waker)),
         on_key: Some(on_key),
         scenes: &[
             ("empty", |s| {
@@ -157,6 +155,12 @@ fn main() {
             ("populated", |s| {
                 s.persist = false;
                 s.settings.theme = ThemeMode::Dark;
+                s.populate_demo_scene();
+            }),
+            ("grid", |s| {
+                s.persist = false;
+                s.settings.theme = ThemeMode::Dark;
+                s.settings.grid_view = true;
                 s.populate_demo_scene();
             }),
             ("light", |s| {
@@ -182,7 +186,7 @@ fn main() {
                 s.settings_open = true;
             }),
         ],
-        ..AppSpec::new("Shelf", (340.0, 500.0), init_state, ui::view)
+        ..AppSpec::new("Shelf", (356.0, 540.0), init_state, ui::view)
     };
 
     let mut app = App::new(spec)
@@ -325,9 +329,9 @@ mod tests {
         assert_eq!(rt.state.items.len(), 1);
         assert!(matches!(rt.state.items[0].kind, model::ItemKind::Text { .. }));
 
-        // Filter to Images hides the snippet
-        rt.update(|s, _| s.filter = model::Filter::Images);
-        rt.frame(2.0 / 60.0);
+        // Filter to Files hides the snippet
+        rt.update(|s, _| s.filter = model::Filter::Files);
+        rt.frame(3.0 / 60.0);
         assert!(rt.find("empty-state").is_some());
     }
 }

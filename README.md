@@ -5,15 +5,17 @@ A clean, lightweight, native floating file & snippet shelf inspired by macOS's *
 Zero Electron, zero WebView, `#![forbid(unsafe_code)]`, GPU-rendered with 0 frames drawn at rest.
 
 <p align="center">
-  <img src="assets/preview-dark.png" alt="Shelf Dark Mode" width="32%" />
-  <img src="assets/preview-light.png" alt="Shelf Light Mode" width="32%" />
-  <img src="assets/preview-empty.png" alt="Shelf Empty State" width="32%" />
+  <img src="assets/preview-dark.png" alt="Shelf Dark List" width="24%" />
+  <img src="assets/preview-grid.png" alt="Shelf Visual Grid" width="24%" />
+  <img src="assets/preview-light.png" alt="Shelf Light Mode" width="24%" />
+  <img src="assets/preview-empty.png" alt="Shelf Empty State" width="24%" />
 </p>
 
 ## Features
 
 - **Drag & Drop In / Out** — Drop files or folders from Explorer, Finder, or your desktop, then drag them straight out into any app, browser upload field, or folder.
-- **Auto-Stacking & Splitting** — Dropping multiple files at once groups them into an expandable **Stack**. Drag the entire stack out together, expand to drag individual files, or split it apart.
+- **List & Visual Grid Views** — Switch between a clean tactile list and a 2-column visual grid with real async image thumbnails (`ImageCache`).
+- **Physical Stacks & Splitting** — Dropping multiple files at once groups them into an expandable layered **Stack** card. Drag the entire stack out together, expand to drag individual files, or split it apart.
 - **Multi-Select Batch Drag** — Click items to select multiple cards (or `Ctrl/Cmd+A`) and drag any selected card to move/copy all of them in one batch, or combine selected files into a stack.
 - **Clipboard Snippets** — Press `Ctrl/Cmd+V` (or click the clipboard icon) to hold text, URLs, or commands as draggable snippet cards.
 - **Auto-Remove & Undo** — Optionally clears items automatically after you drag them out (classic Yoink workflow), with `Ctrl/Cmd+Z` undo history.
