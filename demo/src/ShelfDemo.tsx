@@ -9,7 +9,7 @@ import {
 } from "remotion";
 
 const FONT =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif';
+  '"Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif';
 
 interface CardItem {
   id: string;
@@ -54,6 +54,56 @@ const ITEMS: CardItem[] = [
     kind: "code",
   },
 ];
+
+const WinCaptionButtons: React.FC = () => (
+  <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+    {/* Minimize */}
+    <div
+      style={{
+        width: 34,
+        height: 28,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <div style={{ width: 10, height: 1, background: "rgba(255,255,255,0.72)" }} />
+    </div>
+    {/* Maximize */}
+    <div
+      style={{
+        width: 34,
+        height: 28,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <div
+        style={{
+          width: 9,
+          height: 9,
+          border: "1px solid rgba(255,255,255,0.72)",
+          borderRadius: 1.5,
+        }}
+      />
+    </div>
+    {/* Close */}
+    <div
+      style={{
+        width: 34,
+        height: 28,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <svg width={10} height={10} viewBox="0 0 10 10" stroke="rgba(255,255,255,0.78)" strokeWidth={1.2}>
+        <path d="M1 1L9 9M9 1L1 9" />
+      </svg>
+    </div>
+  </div>
+);
 
 const CategoryGlyph: React.FC<{ kind: CardItem["kind"]; size?: number }> = ({
   kind,
@@ -112,7 +162,7 @@ const Pointer: React.FC<{
       left: x,
       top: y,
       pointerEvents: "none",
-      zIndex: 50,
+      zIndex: 60,
     }}
   >
     {ripple > 0 && ripple < 1 && (
@@ -169,7 +219,6 @@ export const ShelfDemo: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Timeline milestones (30fps, 300 frames = 10s)
   const shelfEnter = spring({
     frame,
     fps,
@@ -195,12 +244,6 @@ export const ShelfDemo: React.FC = () => {
   const browserUploaded = frame >= 254;
   const isLight = frame >= 274;
 
-  // Spring transitions
-  const populatedSpring = spring({
-    frame: Math.max(0, frame - 92),
-    fps,
-    config: { damping: 16, stiffness: 160 },
-  });
   const gridSpring = spring({
     frame: Math.max(0, frame - 158),
     fps,
@@ -216,30 +259,29 @@ export const ShelfDemo: React.FC = () => {
     extrapolateRight: "clamp",
   });
 
-  // Layout anchors
+  // Layout anchors (leaving room for Windows 11 46px bottom taskbar)
   const shelfW = 342;
-  const shelfH = 516;
-  const shelfX = 1080 - shelfW - 34 + (1 - shelfEnter) * 44;
-  const shelfY = 64;
+  const shelfH = 510;
+  const shelfX = 1080 - shelfW - 30 + (1 - shelfEnter) * 44;
+  const shelfY = 54;
 
-  // Cursor choreography
-  const pFinder = { x: 245, y: 192 };
+  const pExplorer = { x: 248, y: 210 };
   const pShelfCenter = { x: shelfX + shelfW * 0.5, y: shelfY + 230 };
   const pGridBtn = { x: shelfX + 206, y: shelfY + 25 };
   const pGridCard = { x: shelfX + 94, y: shelfY + 178 };
-  const pBrowserDrop = { x: 355, y: 458 };
+  const pBrowserDrop = { x: 360, y: 448 };
 
-  let cursorX = pFinder.x;
-  let cursorY = pFinder.y;
+  let cursorX = pExplorer.x;
+  let cursorY = pExplorer.y;
   let ghost: string | null = null;
 
   if (frame < 36) {
-    cursorX = pFinder.x;
-    cursorY = pFinder.y;
+    cursorX = pExplorer.x;
+    cursorY = pExplorer.y;
   } else if (frame < 92) {
-    cursorX = interpolate(dragInProgress, [0, 1], [pFinder.x, pShelfCenter.x]);
+    cursorX = interpolate(dragInProgress, [0, 1], [pExplorer.x, pShelfCenter.x]);
     cursorY =
-      interpolate(dragInProgress, [0, 1], [pFinder.y, pShelfCenter.y]) -
+      interpolate(dragInProgress, [0, 1], [pExplorer.y, pShelfCenter.y]) -
       Math.sin(dragInProgress * Math.PI) * 38;
     ghost = "3 files · Q4-Deck.pdf + 2";
   } else if (frame < 156) {
@@ -269,10 +311,9 @@ export const ShelfDemo: React.FC = () => {
     cursorY = pBrowserDrop.y;
   }
 
-  // Dynamic step caption
-  let caption = "Floating above every window  ·  Alt+Shift+Y";
+  let caption = "Floating above Windows 11  ·  Alt+Shift+Y";
   if (frame >= 36 && frame < 92) {
-    caption = "1. Drag files from anywhere onto the floating Shelf";
+    caption = "1. Drag files from Explorer onto the floating Shelf";
   } else if (frame >= 92 && frame < 156) {
     caption = "2. Auto-stacked with layered depth & frosted glass dock";
   } else if (frame >= 156 && frame < 202) {
@@ -283,7 +324,6 @@ export const ShelfDemo: React.FC = () => {
     caption = "Pure Rust + Rune  ·  Zero CPU at rest  ·  Light & Dark";
   }
 
-  // Shelf palette (dark vs light)
   const shBg = isLight
     ? "linear-gradient(180deg, #f6f7fa 0%, #eceff5 100%)"
     : "linear-gradient(180deg, #1d2029 0%, #15171e 100%)";
@@ -301,188 +341,253 @@ export const ShelfDemo: React.FC = () => {
       style={{
         fontFamily: FONT,
         background:
-          "radial-gradient(circle at 82% 24%, rgba(56, 114, 240, 0.28), transparent 46%), radial-gradient(circle at 16% 84%, rgba(124, 58, 237, 0.20), transparent 45%), linear-gradient(160deg, #0d1018 0%, #111522 55%, #0c0e15 100%)",
+          "radial-gradient(ellipse 68% 58% at 54% 48%, rgba(37, 99, 235, 0.42), transparent 65%), radial-gradient(ellipse 52% 46% at 62% 36%, rgba(56, 189, 248, 0.28), transparent 60%), radial-gradient(ellipse 46% 42% at 40% 62%, rgba(79, 70, 229, 0.34), transparent 62%), linear-gradient(180deg, #070b18 0%, #0a1228 55%, #060913 100%)",
         overflow: "hidden",
       }}
     >
-      {/* Top OS Menu Bar */}
-      <div
-        style={{
-          height: 30,
-          width: "100%",
-          background: "rgba(10, 12, 18, 0.78)",
-          backdropFilter: "blur(12px)",
-          borderBottom: "1px solid rgba(255,255,255,0.07)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 18px",
-          fontSize: 12,
-          color: "rgba(226, 232, 244, 0.85)",
-        }}
-      >
-        <div style={{ display: "flex", gap: 18, fontWeight: 500 }}>
-          <span style={{ fontWeight: 700 }}>Finder</span>
-          <span style={{ opacity: 0.75 }}>File</span>
-          <span style={{ opacity: 0.75 }}>Edit</span>
-          <span style={{ opacity: 0.75 }}>View</span>
-          <span style={{ opacity: 0.75 }}>Window</span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <div
-            style={{
-              width: 16,
-              height: 14,
-              borderRadius: 4,
-              border: "1.6px solid #60a5fa",
-              display: "flex",
-              alignItems: "flex-end",
-              justifyContent: "center",
-              paddingBottom: 2,
-              boxShadow: "0 0 8px rgba(96,165,250,0.45)",
-            }}
-          >
-            <div style={{ width: 8, height: 1.5, background: "#60a5fa" }} />
-          </div>
-          <span style={{ opacity: 0.85 }}>Sun 15:24</span>
-        </div>
-      </div>
-
-      {/* Background Window 1: Finder / Files */}
+      {/* Windows 11 Bloom subtle ribbon petals */}
       <div
         style={{
           position: "absolute",
-          left: 40,
-          top: 64,
-          width: 486,
+          left: 280,
+          top: 90,
+          width: 460,
+          height: 360,
+          borderRadius: "58% 42% 62% 38% / 44% 56% 44% 56%",
+          background:
+            "linear-gradient(135deg, rgba(59, 130, 246, 0.24), rgba(14, 165, 233, 0.14), rgba(99, 102, 241, 0.18))",
+          filter: "blur(36px)",
+          transform: "rotate(-14deg)",
+        }}
+      />
+
+      {/* Step Caption Pill (Top-left over wallpaper) */}
+      <div
+        style={{
+          position: "absolute",
+          left: 36,
+          top: 16,
+          padding: "6px 14px",
+          borderRadius: 999,
+          background: "rgba(18, 22, 34, 0.82)",
+          backdropFilter: "blur(12px)",
+          border: "1px solid rgba(255,255,255,0.12)",
+          color: "rgba(235, 240, 250, 0.94)",
+          fontSize: 12,
+          fontWeight: 600,
+          zIndex: 15,
+        }}
+      >
+        {caption}
+      </div>
+
+      {/* Background Window 1: Windows 11 File Explorer */}
+      <div
+        style={{
+          position: "absolute",
+          left: 36,
+          top: 56,
+          width: 504,
           height: 306,
-          borderRadius: 15,
-          background: "rgba(26, 30, 40, 0.94)",
-          border: "1px solid rgba(255,255,255,0.10)",
-          boxShadow: "0 24px 60px rgba(0,0,0,0.48)",
+          borderRadius: 10,
+          background: "rgba(32, 32, 36, 0.94)",
+          backdropFilter: "blur(24px)",
+          border: "1px solid rgba(255,255,255,0.11)",
+          boxShadow: "0 20px 55px rgba(0,0,0,0.52)",
           overflow: "hidden",
         }}
       >
+        {/* Win11 Tabbed Titlebar */}
         <div
           style={{
-            height: 40,
-            padding: "0 16px",
+            height: 36,
+            paddingLeft: 10,
+            background: "rgba(24, 24, 28, 0.9)",
             display: "flex",
             alignItems: "center",
-            gap: 8,
-            borderBottom: "1px solid rgba(255,255,255,0.07)",
+            justifyContent: "space-between",
           }}
         >
-          <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#ff5f57" }} />
-          <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#febc2e" }} />
-          <span style={{ width: 11, height: 11, borderRadius: "50%", background: "#28c840" }} />
-          <span
-            style={{
-              marginLeft: 10,
-              fontSize: 12.5,
-              fontWeight: 600,
-              color: "rgba(220,226,238,0.88)",
-            }}
-          >
-            Files — Project Assets
-          </span>
-        </div>
-        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
-          {[
-            { name: "Q4-Deck.pdf", size: "8.4 MB", color: "#ef5350", selected: true },
-            { name: "Budget-2026.xlsx", size: "3.2 MB", color: "#34d399", selected: true },
-            { name: "Notes.md", size: "14 KB", color: "#60a5fa", selected: true },
-            { name: "AppIcon-Final.png", size: "2.4 MB", color: "#a78bfa", selected: false },
-          ].map((f) => (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, height: "100%" }}>
             <div
-              key={f.name}
               style={{
-                height: 46,
-                borderRadius: 10,
+                height: 28,
+                marginTop: 8,
                 padding: "0 12px",
+                borderRadius: "7px 7px 0 0",
+                background: "rgba(38, 39, 44, 0.98)",
+                border: "1px solid rgba(255,255,255,0.08)",
+                borderBottom: "none",
                 display: "flex",
                 alignItems: "center",
-                gap: 12,
-                background:
-                  f.selected && frame >= 28 && frame < 92
-                    ? "rgba(59, 130, 246, 0.18)"
-                    : "rgba(255,255,255,0.035)",
-                border:
-                  f.selected && frame >= 28 && frame < 92
-                    ? "1px solid rgba(96, 165, 250, 0.45)"
-                    : "1px solid rgba(255,255,255,0.04)",
-                opacity: f.selected && isDraggingIn ? 0.45 : 1,
+                gap: 8,
+                fontSize: 12,
+                color: "#f1f3f8",
+                fontWeight: 500,
               }}
             >
               <div
                 style={{
-                  width: 26,
-                  height: 26,
-                  borderRadius: 7,
-                  background: f.color,
-                  opacity: 0.9,
+                  width: 13,
+                  height: 10,
+                  borderRadius: 2,
+                  background: "linear-gradient(180deg, #fcd34d, #f59e0b)",
                 }}
               />
-              <span style={{ flex: 1, fontSize: 13, fontWeight: 500, color: "#eef2f9" }}>
+              <span>Project Assets</span>
+            </div>
+            <span style={{ color: "rgba(255,255,255,0.5)", fontSize: 15, marginTop: 4 }}>+</span>
+          </div>
+          <WinCaptionButtons />
+        </div>
+
+        {/* Win11 Explorer Address Bar */}
+        <div
+          style={{
+            height: 36,
+            padding: "0 12px",
+            background: "rgba(38, 39, 44, 0.98)",
+            borderBottom: "1px solid rgba(255,255,255,0.07)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            fontSize: 11.5,
+            color: "#b4bac8",
+          }}
+        >
+          <span>←</span>
+          <span style={{ opacity: 0.45 }}>→</span>
+          <div
+            style={{
+              flex: 1,
+              height: 24,
+              borderRadius: 5,
+              background: "rgba(255,255,255,0.05)",
+              border: "1px solid rgba(255,255,255,0.07)",
+              padding: "0 10px",
+              display: "flex",
+              alignItems: "center",
+              color: "#d4d9e4",
+            }}
+          >
+            Home  ›  Design  ›  Project Assets
+          </div>
+        </div>
+
+        {/* File Rows */}
+        <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 6 }}>
+          {[
+            { name: "Q4-Deck.pdf", type: "PDF Document", size: "8.4 MB", color: "#ef5350", selected: true },
+            { name: "Budget-2026.xlsx", type: "Excel Worksheet", size: "3.2 MB", color: "#34d399", selected: true },
+            { name: "Notes.md", type: "Markdown File", size: "14 KB", color: "#60a5fa", selected: true },
+            { name: "AppIcon-Final.png", type: "PNG Image", size: "2.4 MB", color: "#a78bfa", selected: false },
+          ].map((f) => (
+            <div
+              key={f.name}
+              style={{
+                height: 44,
+                borderRadius: 6,
+                padding: "0 10px",
+                display: "flex",
+                alignItems: "center",
+                gap: 11,
+                background:
+                  f.selected && frame >= 28 && frame < 92
+                    ? "rgba(96, 165, 250, 0.16)"
+                    : "rgba(255,255,255,0.025)",
+                border:
+                  f.selected && frame >= 28 && frame < 92
+                    ? "1px solid rgba(96, 165, 250, 0.42)"
+                    : "1px solid transparent",
+                opacity: f.selected && isDraggingIn ? 0.42 : 1,
+              }}
+            >
+              <div
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: 5,
+                  background: f.color,
+                  opacity: 0.92,
+                }}
+              />
+              <span style={{ flex: 1, fontSize: 12.5, fontWeight: 500, color: "#f1f4fa" }}>
                 {f.name}
               </span>
-              <span style={{ fontSize: 11.5, color: "#8d96aa" }}>{f.size}</span>
+              <span style={{ width: 110, fontSize: 11, color: "#8e96a8" }}>{f.type}</span>
+              <span style={{ width: 54, textAlign: "right", fontSize: 11, color: "#8e96a8" }}>
+                {f.size}
+              </span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Background Window 2: Browser / Upload Target */}
+      {/* Background Window 2: Windows 11 Edge / Browser Upload Target */}
       <div
         style={{
           position: "absolute",
-          left: 98,
-          top: 334,
-          width: 520,
-          height: 236,
-          borderRadius: 15,
-          background: "rgba(22, 25, 34, 0.96)",
-          border: "1px solid rgba(255,255,255,0.11)",
-          boxShadow: "0 28px 65px rgba(0,0,0,0.58)",
+          left: 96,
+          top: 326,
+          width: 536,
+          height: 232,
+          borderRadius: 10,
+          background: "rgba(28, 29, 34, 0.96)",
+          border: "1px solid rgba(255,255,255,0.12)",
+          boxShadow: "0 24px 60px rgba(0,0,0,0.60)",
           overflow: "hidden",
         }}
       >
         <div
           style={{
-            height: 38,
-            padding: "0 14px",
+            height: 36,
+            paddingLeft: 10,
+            background: "rgba(22, 23, 28, 0.95)",
+            borderBottom: "1px solid rgba(255,255,255,0.07)",
             display: "flex",
             alignItems: "center",
-            gap: 8,
-            borderBottom: "1px solid rgba(255,255,255,0.07)",
+            justifyContent: "space-between",
           }}
         >
-          <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#ff5f57" }} />
-          <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#febc2e" }} />
-          <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#28c840" }} />
-          <div
-            style={{
-              marginLeft: 10,
-              flex: 1,
-              height: 22,
-              borderRadius: 6,
-              background: "rgba(255,255,255,0.06)",
-              display: "flex",
-              alignItems: "center",
-              padding: "0 10px",
-              fontSize: 11.5,
-              color: "#9aa3b8",
-            }}
-          >
-            app.workspace.io / upload
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flex: 1, marginRight: 10 }}>
+            <div
+              style={{
+                padding: "4px 10px",
+                borderRadius: 6,
+                background: "rgba(255,255,255,0.07)",
+                fontSize: 11.5,
+                fontWeight: 500,
+                color: "#e6ebf5",
+              }}
+            >
+              Workspace Upload
+            </div>
+            <div
+              style={{
+                flex: 1,
+                height: 24,
+                borderRadius: 12,
+                background: "rgba(255,255,255,0.05)",
+                border: "1px solid rgba(255,255,255,0.07)",
+                display: "flex",
+                alignItems: "center",
+                padding: "0 10px",
+                fontSize: 11,
+                color: "#9aa3b8",
+              }}
+            >
+              https://app.workspace.io/upload
+            </div>
           </div>
+          <WinCaptionButtons />
         </div>
-        <div style={{ padding: 18, height: 198, boxSizing: "border-box" }}>
+
+        <div style={{ padding: 16, height: 196, boxSizing: "border-box" }}>
           <div
             style={{
               width: "100%",
               height: "100%",
-              borderRadius: 13,
+              borderRadius: 10,
               border: browserUploaded
                 ? "1.5px solid #34d399"
                 : browserHover
@@ -492,12 +597,12 @@ export const ShelfDemo: React.FC = () => {
                 ? "rgba(16, 185, 129, 0.14)"
                 : browserHover
                   ? "rgba(59, 130, 246, 0.16)"
-                  : "rgba(255,255,255,0.025)",
+                  : "rgba(255,255,255,0.02)",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              gap: 8,
+              gap: 6,
               transform: browserUploaded
                 ? `scale(${interpolate(uploadSpring, [0, 1], [0.97, 1])})`
                 : "scale(1)",
@@ -505,7 +610,7 @@ export const ShelfDemo: React.FC = () => {
           >
             <div
               style={{
-                fontSize: 14,
+                fontSize: 13.5,
                 fontWeight: 600,
                 color: browserUploaded
                   ? "#6ee7b7"
@@ -534,20 +639,20 @@ export const ShelfDemo: React.FC = () => {
         style={{
           position: "absolute",
           left: shelfX,
-          top: shelfY - 24,
+          top: shelfY - 22,
           width: shelfW,
           textAlign: "center",
           fontSize: 10.5,
           fontWeight: 700,
           letterSpacing: "0.09em",
-          color: "rgba(147, 197, 253, 0.88)",
+          color: "rgba(147, 197, 253, 0.90)",
           opacity: shelfEnter,
         }}
       >
         FLOATING SHELF · ALWAYS ON TOP
       </div>
 
-      {/* FLOATING SHELF WINDOW (Rendered natively in Remotion) */}
+      {/* FLOATING SHELF WINDOW */}
       <div
         style={{
           position: "absolute",
@@ -555,25 +660,25 @@ export const ShelfDemo: React.FC = () => {
           top: shelfY,
           width: shelfW,
           height: shelfH,
-          borderRadius: 20,
+          borderRadius: 18,
           background: shBg,
           border: shelfDropHover
             ? "2px solid #3b82f6"
             : `1px solid ${isLight ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.14)"}`,
           boxShadow: shelfDropHover
-            ? "0 30px 70px rgba(0,0,0,0.65), 0 0 0 4px rgba(59,130,246,0.22)"
-            : "0 30px 70px rgba(0,0,0,0.65), 0 2px 10px rgba(0,0,0,0.35)",
+            ? "0 28px 70px rgba(0,0,0,0.65), 0 0 0 4px rgba(59,130,246,0.22)"
+            : "0 28px 70px rgba(0,0,0,0.65), 0 2px 10px rgba(0,0,0,0.35)",
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
           opacity: shelfEnter,
-          zIndex: 20,
+          zIndex: 25,
         }}
       >
         {/* Shelf Header */}
         <div
           style={{
-            height: 50,
+            height: 48,
             padding: "0 14px",
             display: "flex",
             alignItems: "center",
@@ -680,7 +785,7 @@ export const ShelfDemo: React.FC = () => {
           </div>
         )}
 
-        {/* Segmented Glass Filter Pill */}
+        {/* Segmented Filter */}
         {isPopulated && (
           <div style={{ padding: "0 14px 8px" }}>
             <div
@@ -723,15 +828,9 @@ export const ShelfDemo: React.FC = () => {
           </div>
         )}
 
-        {/* Body: Empty State OR Populated List / Visual Grid */}
+        {/* Body */}
         {!isPopulated ? (
-          <div
-            style={{
-              flex: 1,
-              padding: "6px 16px 74px",
-              display: "flex",
-            }}
-          >
+          <div style={{ flex: 1, padding: "6px 16px 74px", display: "flex" }}>
             <div
               style={{
                 flex: 1,
@@ -749,7 +848,6 @@ export const ShelfDemo: React.FC = () => {
                 gap: 10,
               }}
             >
-              {/* Layered card silhouette artwork */}
               <div style={{ position: "relative", width: 88, height: 68 }}>
                 <div
                   style={{
@@ -1033,7 +1131,6 @@ export const ShelfDemo: React.FC = () => {
                       </div>
                     </div>
                   </div>
-                  {/* Physical stacked-card back-layer peeking underneath Stacks */}
                   {item.kind === "stack" && (
                     <div
                       style={{
@@ -1113,23 +1210,226 @@ export const ShelfDemo: React.FC = () => {
         </div>
       </div>
 
-      {/* Step Caption Pill */}
+      {/* Windows 11 Bottom Taskbar */}
       <div
         style={{
           position: "absolute",
-          left: 40,
-          bottom: 22,
-          padding: "7px 15px",
-          borderRadius: 999,
-          background: "rgba(14, 17, 26, 0.85)",
-          backdropFilter: "blur(10px)",
-          border: "1px solid rgba(255,255,255,0.12)",
-          color: "rgba(235, 240, 250, 0.92)",
-          fontSize: 12.5,
-          fontWeight: 600,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 46,
+          background: "rgba(22, 24, 32, 0.86)",
+          backdropFilter: "blur(24px)",
+          borderTop: "1px solid rgba(255,255,255,0.08)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          padding: "0 16px",
+          zIndex: 40,
         }}
       >
-        {caption}
+        {/* Left Weather Widget */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, width: 150 }}>
+          <div
+            style={{
+              width: 18,
+              height: 18,
+              borderRadius: "50%",
+              background: "linear-gradient(180deg, #fde047, #f59e0b)",
+            }}
+          />
+          <div style={{ lineHeight: 1.15 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, color: "#eef2f9" }}>12°C</div>
+            <div style={{ fontSize: 10, color: "#9aa3b8" }}>Osaka</div>
+          </div>
+        </div>
+
+        {/* Center Windows 11 Taskbar Icons */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {/* Windows 11 4-pane Start Icon */}
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 6,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <div style={{ display: "grid", gridTemplateColumns: "9px 9px", gap: 2 }}>
+              <div style={{ width: 9, height: 9, borderRadius: 1, background: "#38bdf8" }} />
+              <div style={{ width: 9, height: 9, borderRadius: 1, background: "#3b82f6" }} />
+              <div style={{ width: 9, height: 9, borderRadius: 1, background: "#2563eb" }} />
+              <div style={{ width: 9, height: 9, borderRadius: 1, background: "#1d4ed8" }} />
+            </div>
+          </div>
+
+          {/* Search Pill */}
+          <div
+            style={{
+              width: 120,
+              height: 28,
+              borderRadius: 14,
+              background: "rgba(255,255,255,0.08)",
+              border: "1px solid rgba(255,255,255,0.08)",
+              display: "flex",
+              alignItems: "center",
+              padding: "0 10px",
+              gap: 6,
+              fontSize: 11,
+              color: "#aeb6c8",
+            }}
+          >
+            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" strokeLinecap="round" />
+            </svg>
+            <span>Search</span>
+          </div>
+
+          {/* File Explorer Icon */}
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 6,
+              background: "rgba(255,255,255,0.06)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                width: 20,
+                height: 15,
+                borderRadius: 3,
+                background: "linear-gradient(180deg, #fcd34d, #f59e0b)",
+              }}
+            />
+            <div
+              style={{
+                position: "absolute",
+                bottom: 2,
+                width: 6,
+                height: 2.5,
+                borderRadius: 2,
+                background: "#9aa3b8",
+              }}
+            />
+          </div>
+
+          {/* Browser Icon */}
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 6,
+              background: "rgba(255,255,255,0.06)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                width: 19,
+                height: 19,
+                borderRadius: "50%",
+                background: "linear-gradient(135deg, #38bdf8, #10b981, #2563eb)",
+              }}
+            />
+            <div
+              style={{
+                position: "absolute",
+                bottom: 2,
+                width: 6,
+                height: 2.5,
+                borderRadius: 2,
+                background: "#9aa3b8",
+              }}
+            />
+          </div>
+
+          {/* Active Shelf Icon */}
+          <div
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 6,
+              background: "rgba(255,255,255,0.11)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                width: 20,
+                height: 20,
+                borderRadius: 5,
+                background: "linear-gradient(180deg, #3b82f6, #2563eb)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth={2.4}>
+                <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" />
+                <path d="M3.5 13.5h17" />
+              </svg>
+            </div>
+            <div
+              style={{
+                position: "absolute",
+                bottom: 2,
+                width: 14,
+                height: 2.5,
+                borderRadius: 2,
+                background: "#60a5fa",
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Right System Tray & Windows 11 Clock */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            gap: 12,
+            width: 150,
+            color: "#e2e8f4",
+          }}
+        >
+          <span style={{ fontSize: 10, opacity: 0.7 }}>^</span>
+          {/* Shelf System Tray Icon */}
+          <div
+            style={{
+              width: 16,
+              height: 14,
+              borderRadius: 3.5,
+              border: "1.5px solid #60a5fa",
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "center",
+              paddingBottom: 2,
+              boxShadow: "0 0 8px rgba(96,165,250,0.45)",
+            }}
+          >
+            <div style={{ width: 8, height: 1.5, background: "#60a5fa" }} />
+          </div>
+          <div style={{ textAlign: "right", lineHeight: 1.15 }}>
+            <div style={{ fontSize: 11, fontWeight: 500 }}>20:12</div>
+            <div style={{ fontSize: 10, color: "#9aa3b8" }}>2026/12/06</div>
+          </div>
+        </div>
       </div>
 
       {/* Animated Pointer */}
