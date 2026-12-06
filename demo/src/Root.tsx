@@ -7,9 +7,9 @@ export const RemotionRoot: React.FC = () => {
     <Composition
       id="ShelfDemo"
       component={ShelfDemo}
-      durationInFrames={300}
-      fps={30}
-      width={1080}
+      durationInFrames={216}
+      fps={24}
+      width={960}
       height={640}
     />
   );

@@ -4,8 +4,8 @@
   "private": true,
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render:gif": "remotion render src/index.ts ShelfDemo ../assets/demo.gif --codec=gif",
-    "render:mp4": "remotion render src/index.ts ShelfDemo ../assets/demo.mp4"
+    "render:gif": "remotion render src/index.ts ShelfDemo ../assets/shelf-demo.gif --codec=gif",
+    "render:mp4": "remotion render src/index.ts ShelfDemo ../assets/shelf-demo.mp4"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.0",
