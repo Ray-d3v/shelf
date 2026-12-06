@@ -186,12 +186,15 @@ fn main() {
                 s.settings_open = true;
             }),
         ],
-        ..AppSpec::new("Shelf", (356.0, 540.0), init_state, ui::view)
+        ..AppSpec::new("Shelf", (384.0, 568.0), init_state, ui::view)
     };
 
     let mut app = App::new(spec)
         .window_options(WindowOptions {
-            min_size: Some((280.0, 320.0)),
+            borderless: true,
+            transparent: true,
+            always_on_top: true,
+            min_size: Some((308.0, 360.0)),
             ..Default::default()
         })
         .keep_running()

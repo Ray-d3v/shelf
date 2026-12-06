@@ -243,6 +243,14 @@ fn header(s: &State, p: Palette) -> El {
             p,
             |s, _| s.settings_open = !s.settings_open,
         ))
+        .child(ghost_icon_btn(
+            "btn-hide",
+            &icons::CLOSE,
+            "Hide to tray (Ctrl+W)",
+            false,
+            p,
+            |_, tx| tx.close_window(),
+        ))
 }
 
 fn segmented_filters(s: &State, p: Palette) -> El {
@@ -1253,15 +1261,34 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         content = content.child(list);
     }
 
-    let mut root = el()
-        .key("shelf-root")
+    let mut panel = el()
+        .key("shelf-panel")
         .w_full()
         .h_full()
+        .radius(22.0)
+        .continuous_corners()
+        .clip_rounded(22.0)
         .gradient(p.bg_top, p.bg_bot)
         .border(
-            if s.drop_over { 2.0 } else { 0.0 },
-            if s.drop_over { p.accent } else { Color::TRANSPARENT },
+            if s.drop_over { 2.0 } else { 1.0 },
+            if s.drop_over { p.accent } else { p.border_strong },
         )
+        .box_shadow(Shadow::core_animation(0.0, 2.0, 6.0, p.shadow_contact))
+        .box_shadow(Shadow::core_animation(0.0, 12.0, 28.0, p.shadow_ambient))
+        .child(content)
+        .child(floating_dock(s, p));
+
+    if let Some(msg) = &s.status {
+        panel = panel.child(status_toast(msg, p));
+    }
+    if s.drop_over {
+        panel = panel.child(drop_overlay(s, p));
+    }
+
+    el().key("shelf-root")
+        .w_full()
+        .h_full()
+        .padding(14.0)
         .on_drop_hover_within(|s: &mut State, over, tx| {
             s.drop_over = over;
             if over {
@@ -1275,14 +1302,5 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             s.incoming_paths.clear();
             s.add_files(files);
         })
-        .child(content)
-        .child(floating_dock(s, p));
-
-    if let Some(msg) = &s.status {
-        root = root.child(status_toast(msg, p));
-    }
-    if s.drop_over {
-        root = root.child(drop_overlay(s, p));
-    }
-    root
+        .child(panel)
 }
