@@ -5,7 +5,7 @@ A clean, lightweight, native floating file & snippet shelf inspired by macOS's *
 Zero Electron, zero WebView, `#![forbid(unsafe_code)]`, GPU-rendered with 0 frames drawn at rest.
 
 <p align="center">
-  <img src="assets/demo.gif" alt="Shelf Floating Window Demo" width="100%" />
+  <img src="assets/demo.gif" alt="Shelf Live Recording on Windows 11" width="420" />
 </p>
 
 <details>
