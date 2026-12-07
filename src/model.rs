@@ -46,6 +46,8 @@ pub struct Settings {
     pub always_on_top: bool,
     pub auto_remove_on_drag: bool,
     pub auto_stack_drops: bool,
+    #[serde(default)]
+    pub keep_open: bool,
     pub theme: ThemeMode,
 }
 
@@ -55,6 +57,7 @@ impl Default for Settings {
             always_on_top: true,
             auto_remove_on_drag: true,
             auto_stack_drops: true,
+            keep_open: false,
             theme: ThemeMode::System,
         }
     }
@@ -404,6 +407,7 @@ impl State {
                 self.preview_id = None;
             }
             self.save_if_enabled();
+            self.auto_hide_if_empty();
         }
     }
 
@@ -418,6 +422,7 @@ impl State {
             self.preview_id = None;
         }
         self.save_if_enabled();
+        self.auto_hide_if_empty();
     }
 
     pub fn toggle_pin(&mut self, id: u64) {
@@ -513,6 +518,7 @@ impl State {
             self.preview_id = None;
         }
         self.save_if_enabled();
+        self.auto_hide_if_empty();
     }
 
     pub fn undo(&mut self) {
@@ -523,12 +529,25 @@ impl State {
         }
     }
 
-    pub fn toggle_always_on_top(&mut self) {
-        self.settings.always_on_top = !self.settings.always_on_top;
-        if let Some(win) = &self.window {
-            win.set_always_on_top(self.settings.always_on_top);
+    pub fn should_auto_hide(&self) -> bool {
+        self.items.is_empty()
+            && !self.drop_over
+            && !self.settings.keep_open
+            && self.tab == Tab::Shelf
+    }
+
+    pub fn auto_hide_if_empty(&self) {
+        if self.should_auto_hide()
+            && let Some(handle) = &self.app_handle
+        {
+            handle.hide();
         }
+    }
+
+    pub fn toggle_keep_open(&mut self) {
+        self.settings.keep_open = !self.settings.keep_open;
         self.save_if_enabled();
+        self.auto_hide_if_empty();
     }
 
     pub fn cycle_theme(&mut self) {
@@ -596,6 +615,7 @@ impl State {
                 self.preview_id = None;
             }
             self.save_if_enabled();
+            self.auto_hide_if_empty();
         }
     }
 

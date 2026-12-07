@@ -1,6 +1,7 @@
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod drag_watch;
 mod icons;
 mod model;
 mod storage;
@@ -13,7 +14,7 @@ use std::time::Duration;
 
 use rune::{
     App, AppHandle, AppSpec, Key, KeyEvent, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx,
-    WindowOptions,
+    WindowOptions, WindowsWindowOptions,
 };
 
 use model::{State, Tab, ThemeMode};
@@ -35,10 +36,6 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         }
         Key::Command('t') => {
             s.cycle_theme();
-            true
-        }
-        Key::Command('w') => {
-            tx.close_window();
             true
         }
         Key::Command('q') => {
@@ -64,12 +61,13 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
         Key::Escape => {
             if s.preview_id.is_some() {
                 s.preview_id = None;
+                true
             } else if !s.selected.is_empty() {
                 s.selected.clear();
+                true
             } else {
-                tx.close_window();
+                false
             }
-            true
         }
         Key::Backspace | Key::Delete if !s.selected.is_empty() => {
             s.remove_selected();
@@ -101,8 +99,7 @@ fn toggle_window(handle: &AppHandle<State>) {
     if handle.is_visible() {
         handle.hide();
     } else {
-        handle.open();
-        handle.focus();
+        handle.show();
     }
 }
 
@@ -132,7 +129,6 @@ fn tray_icon() -> TrayIcon {
 
 fn tray_menu() -> Vec<TrayItem> {
     vec![
-        TrayItem::action("toggle", "Show / Hide (Alt+Shift+Y)"),
         TrayItem::action("paste", "Paste Clipboard"),
         TrayItem::action("theme", "Switch Theme"),
         TrayItem::action("clear", "Clear Unlocked"),
@@ -277,9 +273,15 @@ fn main() {
             borderless: true,
             transparent: true,
             always_on_top: true,
+            visible: false,
             min_size: Some((244.0, 260.0)),
             ..Default::default()
         })
+        .windows_window(
+            WindowsWindowOptions::default()
+                .no_activate(true)
+                .tool_window(true),
+        )
         .keep_running()
         .on_open_files(|s, files, _| s.add_files(files));
 
@@ -287,21 +289,19 @@ fn main() {
     app = app.on_window(move |win| {
         let win = win.clone();
         let state_handle = handle_for_win.clone();
+        let show_handle = handle_for_win.clone();
         handle_for_win.update(move |s, _| {
-            win.set_always_on_top(s.settings.always_on_top);
+            win.set_always_on_top(true);
             s.window = Some(win);
             s.app_handle = Some(state_handle);
+            if !s.items.is_empty() || s.settings.keep_open {
+                show_handle.show();
+            }
         });
     });
 
     if !headless {
-        let handle_for_shortcut = app.handle();
-        let _ = app.handle().register_shortcut_named(
-            "alt+shift+y".parse().expect("valid shortcut"),
-            "toggle-shelf",
-            "Show or hide Shelf",
-            move |_, _| toggle_window(&handle_for_shortcut),
-        );
+        drag_watch::spawn(app.handle());
         spawn_background_update_loop(app.handle());
     }
 
@@ -309,14 +309,13 @@ fn main() {
     if !headless {
         let tray_handle = app.handle();
         let spec = TraySpec::new("dev.rayd3v.shelf", "Shelf", tray_icon())
-            .tooltip("Shelf (Alt+Shift+Y)")
+            .tooltip("Shelf")
             .menu(tray_menu());
         if let Ok(tray) = Tray::new(spec, move |event| match event {
             TrayEvent::Activate { .. } => toggle_window(&tray_handle),
             TrayEvent::Menu(id) => match id.as_str() {
-                "toggle" => toggle_window(&tray_handle),
                 "paste" => {
-                    tray_handle.open();
+                    tray_handle.show();
                     tray_handle.update(|_, tx| ui::paste_clipboard_to_shelf(tx));
                 }
                 "theme" => tray_handle.update(|s, _| s.cycle_theme()),
@@ -422,6 +421,7 @@ mod tests {
     #[test]
     fn update_icon_only_appears_when_release_is_available() {
         let mut rt = run();
+        assert!(rt.find("btn-hide").is_none());
         assert!(rt.find("btn-update").is_none());
 
         rt.update(|s, _| {

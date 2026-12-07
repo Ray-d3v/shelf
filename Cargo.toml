@@ -1,6 +1,6 @@
 [package]
 name = "shelf"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 description = "A lightweight, native, GPU-rendered floating file & snippet shelf inspired by Yoink, built with Rune."
 license = "MIT"
@@ -10,6 +10,14 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "a691157d73b52354b6d4e
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 ureq = { version = "2", default-features = false, features = ["native-tls", "json"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [patch.crates-io]
 winit = { git = "https://github.com/anomalyco/rune", rev = "a691157d73b52354b6d4e7e8c9fb604dd6a4f895" }

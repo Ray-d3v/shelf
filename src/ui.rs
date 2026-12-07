@@ -192,25 +192,15 @@ fn top_strip(s: &State, p: Palette) -> El {
                     },
                 ));
             }
-            right
-                .child(top_icon(
-                    "btn-pin",
-                    &icons::PIN,
-                    13.0,
-                    "Keep open",
-                    s.settings.always_on_top,
-                    p,
-                    |s, _| s.toggle_always_on_top(),
-                ))
-                .child(top_icon(
-                    "btn-hide",
-                    &icons::CLOSE,
-                    13.0,
-                    "Hide",
-                    false,
-                    p,
-                    |_, tx| tx.close_window(),
-                ))
+            right.child(top_icon(
+                "btn-pin",
+                &icons::PIN,
+                13.0,
+                "Keep open",
+                s.settings.keep_open,
+                p,
+                |s, _| s.toggle_keep_open(),
+            ))
         })
 }
 

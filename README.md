@@ -23,14 +23,13 @@ Download **`shelf-portable-win64.exe`** from [Releases](https://github.com/Ray-d
 - **Real Async Image Thumbnails & Quick Preview** — Full-bleed thumbnails for image files; press `Space` (or click an image) for borderless preview with Open / Copy actions.
 - **Clipboard History** — Switch to the Clipboard tab (`Tab` or top icon) to drag or re-copy saved snippets and URLs.
 - **Pin, Auto-Remove & Undo** — Dragged-out unlocked items auto-clear (`Ctrl+Z` to undo); pinned items stay protected.
-- **System Tray & Global Toggle** — Lives in the system tray when hidden; press `Alt+Shift+Y` anywhere to show/hide.
+- **Drag-to-Appear & Auto-Hide** — Completely hidden at rest (never in the taskbar or `Alt+Tab`). Appears automatically at the screen edge the moment you start dragging a file, without stealing focus; hides automatically when dropped elsewhere or once the last item is dragged out. No close button needed.
 - **GitHub Releases Auto-Update** — Quietly checks GitHub Releases on launch and every 6 hours (or manually via the tray menu). When a new version is available, a subtle update icon appears in the top strip; clicking it downloads, swaps the portable `.exe`, and restarts automatically.
 
 ## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| `Alt+Shift+Y` | Global show / hide |
 | `Space` | Quick preview selected item |
 | `Tab` | Switch Shelf / Clipboard |
 | `Ctrl+V` | Paste clipboard to Shelf |
@@ -38,7 +37,7 @@ Download **`shelf-portable-win64.exe`** from [Releases](https://github.com/Ray-d
 | `Ctrl+A` | Select all |
 | `Ctrl+T` | Cycle theme (System / Dark / Light) |
 | `Delete` / `Backspace` | Remove selected |
-| `Esc` / `Ctrl+W` | Close preview or hide to tray |
+| `Esc` | Close preview or clear selection |
 | `Ctrl+Q` | Quit |
 
 ## Build from Source
