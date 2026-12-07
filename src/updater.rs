@@ -1,8 +1,8 @@
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
@@ -17,26 +17,51 @@ pub struct ReleaseInfo {
     pub html_url: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum UpdateStatus {
     #[default]
     Idle,
     Checking,
+    UpToDate,
     Available(ReleaseInfo),
-    Downloading(ReleaseInfo),
+    Downloading {
+        info: ReleaseInfo,
+        progress: Option<f32>,
+    },
+    Applying(ReleaseInfo),
     Failed,
 }
 
 impl UpdateStatus {
     pub fn available_release(&self) -> Option<&ReleaseInfo> {
         match self {
-            Self::Available(info) | Self::Downloading(info) => Some(info),
+            Self::Available(info)
+            | Self::Downloading { info, .. }
+            | Self::Applying(info) => Some(info),
             _ => None,
         }
     }
 
+    pub fn is_busy(&self) -> bool {
+        matches!(
+            self,
+            Self::Checking | Self::Downloading { .. } | Self::Applying(_)
+        )
+    }
+
     pub fn is_downloading(&self) -> bool {
-        matches!(self, Self::Downloading(_))
+        matches!(self, Self::Downloading { .. } | Self::Applying(_))
+    }
+
+    pub fn is_banner_visible(&self) -> bool {
+        matches!(
+            self,
+            Self::Checking
+                | Self::UpToDate
+                | Self::Downloading { .. }
+                | Self::Applying(_)
+                | Self::Failed
+        )
     }
 }
 
@@ -153,8 +178,13 @@ fn verify_downloaded_binary(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Downloads the release binary, atomically replaces the running executable, and spawns the new version.
-pub fn download_and_apply(info: &ReleaseInfo) -> Result<(), String> {
+/// Downloads the release binary with live progress callbacks, atomically replaces the running
+/// executable, and spawns the new version.
+pub fn download_and_apply(
+    info: &ReleaseInfo,
+    mut on_progress: impl FnMut(Option<f32>),
+    mut on_applying: impl FnMut(),
+) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let staging = sibling_with_suffix(&exe, ".new");
     let backup = sibling_with_suffix(&exe, ".old");
@@ -164,13 +194,40 @@ pub fn download_and_apply(info: &ReleaseInfo) -> Result<(), String> {
         .call()
         .map_err(|e| e.to_string())?;
 
+    let total: Option<u64> = resp
+        .header("Content-Length")
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|&n| n > 0);
+
     let mut out = File::create(&staging).map_err(|e| e.to_string())?;
     let mut reader = resp.into_reader();
-    if let Err(err) = io::copy(&mut reader, &mut out) {
-        let _ = fs::remove_file(&staging);
-        return Err(err.to_string());
+    let mut buf = [0u8; 64 * 1024];
+    let mut downloaded: u64 = 0;
+    let mut last_report = Instant::now();
+    on_progress(total.map(|_| 0.0));
+
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(err) => {
+                let _ = fs::remove_file(&staging);
+                return Err(err.to_string());
+            }
+        };
+        if let Err(err) = out.write_all(&buf[..n]) {
+            let _ = fs::remove_file(&staging);
+            return Err(err.to_string());
+        }
+        downloaded += n as u64;
+        if last_report.elapsed() >= Duration::from_millis(80) {
+            last_report = Instant::now();
+            on_progress(total.map(|t| (downloaded as f32 / t as f32).clamp(0.0, 1.0)));
+        }
     }
     drop(out);
+    on_progress(Some(1.0));
+    on_applying();
 
     if let Err(err) = verify_downloaded_binary(&staging) {
         let _ = fs::remove_file(&staging);
@@ -191,6 +248,52 @@ pub fn download_and_apply(info: &ReleaseInfo) -> Result<(), String> {
 
     Command::new(&exe).spawn().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+pub fn spawn_download_and_apply(handle: rune::AppHandle<crate::model::State>, info: ReleaseInfo) {
+    let initial = info.clone();
+    handle.update(move |s, _| {
+        s.update = UpdateStatus::Downloading {
+            info: initial,
+            progress: Some(0.0),
+        };
+    });
+    std::thread::spawn(move || {
+        let progress_handle = handle.clone();
+        let progress_info = info.clone();
+        let applying_handle = handle.clone();
+        let applying_info = info.clone();
+
+        let result = download_and_apply(
+            &info,
+            move |pct| {
+                let info = progress_info.clone();
+                progress_handle.update(move |s, _| {
+                    s.update = UpdateStatus::Downloading {
+                        info,
+                        progress: pct,
+                    };
+                });
+            },
+            move || {
+                let info = applying_info.clone();
+                applying_handle.update(move |s, _| {
+                    s.update = UpdateStatus::Applying(info);
+                });
+            },
+        );
+
+        match result {
+            Ok(()) => handle.quit(),
+            Err(_) => {
+                let fallback_url = info.html_url.clone();
+                handle.update(move |s, _| {
+                    s.update = UpdateStatus::Available(info);
+                });
+                open_release_page(&fallback_url);
+            }
+        }
+    });
 }
 
 pub fn open_release_page(url: &str) {

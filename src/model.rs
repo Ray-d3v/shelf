@@ -533,6 +533,7 @@ impl State {
         self.items.is_empty()
             && !self.drop_over
             && !self.settings.keep_open
+            && !self.update.is_banner_visible()
             && self.tab == Tab::Shelf
     }
 

@@ -83,3 +83,9 @@ pub static UPDATE: Icon = Icon {
     view: 24.0,
     body: r#"<path d="M12 4.5v11m0 0-4-4m4 4 4-4M5.5 19h13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
+
+pub static CHECK: Icon = Icon {
+    name: "check",
+    view: 24.0,
+    body: r#"<path d="m5.5 12.5 4.2 4.2 8.8-9.2" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};

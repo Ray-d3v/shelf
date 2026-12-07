@@ -1,6 +1,6 @@
 [package]
 name = "shelf"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2024"
 description = "A lightweight, native, GPU-rendered floating file & snippet shelf inspired by Yoink, built with Rune."
 license = "MIT"

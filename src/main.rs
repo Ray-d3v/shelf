@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rune::{
-    App, AppHandle, AppSpec, Key, KeyEvent, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx,
-    WindowOptions, WindowsWindowOptions,
+    Align, App, AppHandle, AppSpec, DisplayTarget, Key, KeyEvent, OverlayPlacement, ScreenEdge,
+    Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx, WindowOptions, WindowsWindowOptions,
 };
 
 use model::{State, Tab, ThemeMode};
@@ -139,28 +139,27 @@ fn tray_menu() -> Vec<TrayItem> {
 }
 
 fn trigger_update_check(handle: AppHandle<State>, apply_if_found: bool) {
+    if apply_if_found && !handle.is_visible() {
+        handle.place(
+            DisplayTarget::UnderPointer,
+            OverlayPlacement::Edge {
+                edge: ScreenEdge::Right,
+                margin: 8.0,
+                align: Align::Center,
+                inset: 0.0,
+            },
+        );
+        handle.show();
+    }
     handle.update(|s, _| {
-        if matches!(s.update, UpdateStatus::Idle | UpdateStatus::Failed) {
+        if !s.update.is_busy() {
             s.update = UpdateStatus::Checking;
         }
     });
     std::thread::spawn(move || match updater::check_latest() {
         Ok(Some(info)) => {
             if apply_if_found {
-                let downloading = info.clone();
-                handle.update(move |s, _| {
-                    s.update = UpdateStatus::Downloading(downloading);
-                });
-                match updater::download_and_apply(&info) {
-                    Ok(()) => handle.quit(),
-                    Err(_) => {
-                        let fallback_url = info.html_url.clone();
-                        handle.update(move |s, _| {
-                            s.update = UpdateStatus::Available(info);
-                        });
-                        updater::open_release_page(&fallback_url);
-                    }
-                }
+                updater::spawn_download_and_apply(handle, info);
             } else {
                 handle.update(move |s, _| {
                     if !s.update.is_downloading() {
@@ -170,11 +169,26 @@ fn trigger_update_check(handle: AppHandle<State>, apply_if_found: bool) {
             }
         }
         Ok(None) => {
-            handle.update(|s, _| {
-                if !s.update.is_downloading() {
-                    s.update = UpdateStatus::Idle;
-                }
-            });
+            if apply_if_found {
+                handle.update(|s, _| {
+                    if !s.update.is_downloading() {
+                        s.update = UpdateStatus::UpToDate;
+                    }
+                });
+                std::thread::sleep(Duration::from_millis(2200));
+                handle.update(|s, _| {
+                    if matches!(s.update, UpdateStatus::UpToDate) {
+                        s.update = UpdateStatus::Idle;
+                        s.auto_hide_if_empty();
+                    }
+                });
+            } else {
+                handle.update(|s, _| {
+                    if !s.update.is_downloading() {
+                        s.update = UpdateStatus::Idle;
+                    }
+                });
+            }
         }
         Err(_) => {
             handle.update(|s, _| {
@@ -182,6 +196,15 @@ fn trigger_update_check(handle: AppHandle<State>, apply_if_found: bool) {
                     s.update = UpdateStatus::Failed;
                 }
             });
+            if apply_if_found {
+                std::thread::sleep(Duration::from_secs(3));
+                handle.update(|s, _| {
+                    if matches!(s.update, UpdateStatus::Failed) {
+                        s.update = UpdateStatus::Idle;
+                        s.auto_hide_if_empty();
+                    }
+                });
+            }
         }
     });
 }
@@ -423,15 +446,29 @@ mod tests {
         let mut rt = run();
         assert!(rt.find("btn-hide").is_none());
         assert!(rt.find("btn-update").is_none());
+        assert!(rt.find("update-strip").is_none());
 
-        rt.update(|s, _| {
-            s.update = UpdateStatus::Available(ReleaseInfo {
-                version: "v1.2.0".into(),
-                download_url: "https://example.com/shelf-portable-win64.exe".into(),
-                html_url: "https://github.com/Ray-d3v/shelf/releases/tag/v1.2.0".into(),
-            });
+        let info = ReleaseInfo {
+            version: "v1.3.0".into(),
+            download_url: "https://example.com/shelf-portable-win64.exe".into(),
+            html_url: "https://github.com/Ray-d3v/shelf/releases/tag/v1.3.0".into(),
+        };
+        rt.update({
+            let info = info.clone();
+            move |s, _| s.update = UpdateStatus::Available(info)
         });
         rt.frame(1.0 / 60.0);
         assert!(rt.find("btn-update").is_some());
+        assert!(rt.find("update-strip").is_none());
+
+        rt.update(move |s, _| {
+            s.update = UpdateStatus::Downloading {
+                info,
+                progress: Some(0.64),
+            };
+        });
+        rt.frame(2.0 / 60.0);
+        assert!(rt.find("update-strip").is_some());
+        assert!(!rt.state.should_auto_hide());
     }
 }

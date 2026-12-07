@@ -178,17 +178,7 @@ fn top_strip(s: &State, p: Palette) -> El {
                         let Some(handle) = s.app_handle.clone() else {
                             return;
                         };
-                        s.update = UpdateStatus::Downloading(info.clone());
-                        std::thread::spawn(move || match updater::download_and_apply(&info) {
-                            Ok(()) => handle.quit(),
-                            Err(_) => {
-                                let fallback_url = info.html_url.clone();
-                                handle.update(move |s, _| {
-                                    s.update = UpdateStatus::Available(info);
-                                });
-                                updater::open_release_page(&fallback_url);
-                            }
-                        });
+                        updater::spawn_download_and_apply(handle, info);
                     },
                 ));
             }
@@ -625,6 +615,72 @@ fn preview_overlay(s: &State, item: &ShelfItem, p: Palette) -> El {
         )
 }
 
+fn update_strip(s: &State, p: Palette) -> Option<El> {
+    let (ic, label, progress): (&'static Icon, String, Option<f32>) = match &s.update {
+        UpdateStatus::Checking => (&icons::UPDATE, "Checking…".into(), Some(0.28)),
+        UpdateStatus::Downloading { info, progress } => {
+            let pct = progress
+                .map(|v| format!("{}%", (v * 100.0).round() as u32))
+                .unwrap_or_else(|| "…".into());
+            (&icons::UPDATE, format!("{} · {pct}", info.version), *progress)
+        }
+        UpdateStatus::Applying(info) => (
+            &icons::UPDATE,
+            format!("{} · Restarting", info.version),
+            Some(1.0),
+        ),
+        UpdateStatus::UpToDate => (
+            &icons::CHECK,
+            format!("v{} · Latest", updater::CURRENT_VERSION),
+            None,
+        ),
+        UpdateStatus::Failed => (&icons::UPDATE, "Check failed".into(), None),
+        UpdateStatus::Idle | UpdateStatus::Available(_) => return None,
+    };
+
+    let mut card = col()
+        .key("update-strip")
+        .w_full()
+        .px(10.0)
+        .py(8.0)
+        .gap(6.0)
+        .radius(9.0)
+        .continuous_corners()
+        .fill(p.plate)
+        .child(
+            row()
+                .w_full()
+                .gap(7.0)
+                .center_y()
+                .child(icon(ic, 12.0).color(p.icon_on))
+                .child(
+                    text(&label)
+                        .font(TextStyle::new(11.0, 500.0))
+                        .color(p.text),
+                ),
+        );
+
+    if let Some(frac) = progress {
+        let track_w = 192.0;
+        let fill_w = (track_w * frac.clamp(0.0, 1.0)).max(12.0);
+        card = card.child(
+            el().w(track_w)
+                .h(3.0)
+                .radius(1.5)
+                .fill(p.plate_3)
+                .child(
+                    el().w(fill_w)
+                        .h(3.0)
+                        .radius(1.5)
+                        .fill(p.icon_on)
+                        .motion(motion::SNAPPY),
+                ),
+        );
+    }
+
+    Some(card)
+}
+
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let dark = s.settings.theme.is_dark(cx.system_dark());
     let p = Palette::for_theme(dark);
@@ -694,6 +750,18 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
     };
 
+    let mut content = col()
+        .w_full()
+        .h_full()
+        .padding(12.0)
+        .gap(12.0)
+        .opacity(if s.drop_over { 0.16 } else { 1.0 })
+        .child(top_strip(s, p));
+    if let Some(strip) = update_strip(s, p) {
+        content = content.child(strip);
+    }
+    content = content.child(body);
+
     let mut panel = el()
         .key("shelf-panel")
         .w_full()
@@ -704,16 +772,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .fill(p.panel)
         .box_shadow(Shadow::core_animation(0.0, 2.0, 8.0, p.shadow_contact))
         .box_shadow(Shadow::core_animation(0.0, 14.0, 32.0, p.shadow_ambient))
-        .child(
-            col()
-                .w_full()
-                .h_full()
-                .padding(12.0)
-                .gap(12.0)
-                .opacity(if s.drop_over { 0.16 } else { 1.0 })
-                .child(top_strip(s, p))
-                .child(body),
-        );
+        .child(content);
 
     if let Some(pid) = s.preview_id
         && let Some(item) = s.items.iter().find(|i| i.id == pid)
