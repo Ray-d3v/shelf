@@ -10,6 +10,7 @@ use rune::{
 use crate::icons;
 use crate::model::{ClipboardEntry, ItemKind, ShelfItem, State, Tab};
 use crate::storage;
+use crate::updater::{self, UpdateStatus};
 
 #[derive(Clone, Copy)]
 struct Palette {
@@ -155,10 +156,43 @@ fn top_strip(s: &State, p: Palette) -> El {
                 )),
         )
         .child(el().grow(1.0).h(26.0).window_drag())
-        .child(
-            row()
-                .gap(4.0)
-                .center_y()
+        .child({
+            let mut right = row().gap(4.0).center_y();
+            if s.update.available_release().is_some() {
+                let downloading = s.update.is_downloading();
+                right = right.child(top_icon(
+                    "btn-update",
+                    &icons::UPDATE,
+                    13.0,
+                    if downloading {
+                        "Updating"
+                    } else {
+                        "Install update"
+                    },
+                    !downloading,
+                    p,
+                    |s, _| {
+                        let UpdateStatus::Available(info) = s.update.clone() else {
+                            return;
+                        };
+                        let Some(handle) = s.app_handle.clone() else {
+                            return;
+                        };
+                        s.update = UpdateStatus::Downloading(info.clone());
+                        std::thread::spawn(move || match updater::download_and_apply(&info) {
+                            Ok(()) => handle.quit(),
+                            Err(_) => {
+                                let fallback_url = info.html_url.clone();
+                                handle.update(move |s, _| {
+                                    s.update = UpdateStatus::Available(info);
+                                });
+                                updater::open_release_page(&fallback_url);
+                            }
+                        });
+                    },
+                ));
+            }
+            right
                 .child(top_icon(
                     "btn-pin",
                     &icons::PIN,
@@ -176,8 +210,8 @@ fn top_strip(s: &State, p: Palette) -> El {
                     false,
                     p,
                     |_, tx| tx.close_window(),
-                )),
-        )
+                ))
+        })
 }
 
 fn open_context_menu(item: &ShelfItem, press: PointerPress, tx: &mut Tx) {

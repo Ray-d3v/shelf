@@ -1,10 +1,11 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use rune::{Color, DragItem, DragOutcome, Image, ImageCache, Waker, WindowHandle};
+use rune::{AppHandle, Color, DragItem, DragOutcome, Image, ImageCache, Waker, WindowHandle};
 use serde::{Deserialize, Serialize};
 
 use crate::storage;
+use crate::updater::UpdateStatus;
 
 const MAX_UNDO: usize = 20;
 const MAX_CLIPBOARD: usize = 30;
@@ -194,6 +195,8 @@ pub struct State {
     pub next_id: u64,
     pub persist: bool,
     pub window: Option<WindowHandle>,
+    pub app_handle: Option<AppHandle<State>>,
+    pub update: UpdateStatus,
     pub image_cache: Option<ImageCache>,
     pub thumbs: HashMap<PathBuf, Image>,
 }
@@ -220,6 +223,8 @@ impl State {
             next_id: 1,
             persist: false,
             window: None,
+            app_handle: None,
+            update: UpdateStatus::Idle,
             image_cache: None,
             thumbs: HashMap::new(),
         }

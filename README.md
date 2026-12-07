@@ -1,62 +1,51 @@
 # Shelf
 
-A clean, lightweight, native floating file & snippet shelf inspired by macOS's **Yoink**, built in pure Rust with [Rune](https://github.com/anomalyco/rune).
+A silent, borderless, ultra-lightweight floating file & clipboard shelf inspired by macOS's **Yoink**, built in pure Rust with [Rune](https://github.com/anomalyco/rune).
 
-Zero Electron, zero WebView, `#![forbid(unsafe_code)]`, GPU-rendered with 0 frames drawn at rest.
+Zero Electron. Zero OS titlebar. Zero borders or UI text clutter. 0 frames drawn at rest.
 
 <p align="center">
-  <img src="assets/shelf-demo.gif" alt="Shelf Real Capture Demo (Remotion)" width="100%" />
+  <img src="assets/preview-dark.png" alt="Shelf Dark" width="23%" />
+  <img src="assets/preview-light.png" alt="Shelf Light" width="23%" />
+  <img src="assets/preview-drag.png" alt="Shelf Drop" width="23%" />
+  <img src="assets/preview-empty.png" alt="Shelf Empty" width="23%" />
 </p>
 
-<details>
-<summary>Floating Shelf UI Views (Dark List · Visual Grid · Light · Empty)</summary>
-<p align="center">
-  <img src="assets/preview-dark.png" alt="Shelf Dark List" width="24%" />
-  <img src="assets/preview-grid.png" alt="Shelf Visual Grid" width="24%" />
-  <img src="assets/preview-light.png" alt="Shelf Light Mode" width="24%" />
-  <img src="assets/preview-empty.png" alt="Shelf Empty State" width="24%" />
-</p>
-</details>
+## Portable Download (Windows)
+
+Download **`shelf-portable-win64.exe`** from [Releases](https://github.com/Ray-d3v/shelf/releases/latest) — single standalone executable with statically linked CRT (`+crt-static`). No installer, no VC++ Redistributable required. Stores `shelf-data.json` beside the `.exe` automatically when the folder is writable.
 
 ## Features
 
-- **Drag & Drop In / Out** — Drop files or folders from Explorer, Finder, or your desktop, then drag them straight out into any app, browser upload field, or folder.
-- **List & Visual Grid Views** — Switch between a clean tactile list and a 2-column visual grid with real async image thumbnails (`ImageCache`).
-- **Physical Stacks & Splitting** — Dropping multiple files at once groups them into an expandable layered **Stack** card. Drag the entire stack out together, expand to drag individual files, or split it apart.
-- **Multi-Select Batch Drag** — Click items to select multiple cards (or `Ctrl/Cmd+A`) and drag any selected card to move/copy all of them in one batch, or combine selected files into a stack.
-- **Clipboard Snippets** — Press `Ctrl/Cmd+V` (or click the clipboard icon) to hold text, URLs, or commands as draggable snippet cards.
-- **Auto-Remove & Undo** — Optionally clears items automatically after you drag them out (classic Yoink workflow), with `Ctrl/Cmd+Z` undo history.
-- **Pin / Lock** — Pin frequently used files or snippets to the top so they stay protected from auto-remove and "Clear".
-- **Always on Top & System Tray** — Floats above other windows, minimizes cleanly to the system tray on close, and toggles from anywhere with `Alt+Shift+Y`.
-- **Search, Filter & Native Context Menu** — Instant search (`Ctrl/Cmd+F`), category filter pills (`All`, `Files`, `Images`, `Docs`, `Snippets`, `Pinned`), compact mode, light/dark/system themes, and right-click native OS context menus.
-- **Session Persistence** — Automatically remembers your shelf items and preferences across restarts.
+- **Borderless Transparent Floating Shelf** — Floats cleanly above every window with zero OS titlebar; drag anywhere on the top strip to reposition.
+- **Drag & Drop In / Out** — Drop files or folders onto the shelf and drag them straight out into any app, browser, or Explorer/Finder.
+- **Physical Layered Stacks** — Multi-file drops auto-stack with layered depth and visual pip counts; click to expand inline and drag individual files, or right-click to split.
+- **Real Async Image Thumbnails & Quick Preview** — Full-bleed thumbnails for image files; press `Space` (or click an image) for borderless preview with Open / Copy actions.
+- **Clipboard History** — Switch to the Clipboard tab (`Tab` or top icon) to drag or re-copy saved snippets and URLs.
+- **Pin, Auto-Remove & Undo** — Dragged-out unlocked items auto-clear (`Ctrl+Z` to undo); pinned items stay protected.
+- **System Tray & Global Toggle** — Lives in the system tray when hidden; press `Alt+Shift+Y` anywhere to show/hide.
+- **GitHub Releases Auto-Update** — Quietly checks GitHub Releases on launch and every 6 hours (or manually via the tray menu). When a new version is available, a subtle update icon appears in the top strip; clicking it downloads, swaps the portable `.exe`, and restarts automatically.
 
 ## Shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| `Alt+Shift+Y` | Global toggle (show / hide Shelf) |
-| `Ctrl/Cmd+V` | Paste clipboard text as a snippet |
-| `Ctrl/Cmd+F` | Search shelf |
-| `Ctrl/Cmd+Z` | Undo last removal / clear |
-| `Ctrl/Cmd+A` | Select / deselect all visible items |
-| `Delete` / `Backspace` | Remove selected items |
-| `Ctrl/Cmd+W` | Hide to system tray |
-| `Ctrl/Cmd+Q` | Quit |
+| `Alt+Shift+Y` | Global show / hide |
+| `Space` | Quick preview selected item |
+| `Tab` | Switch Shelf / Clipboard |
+| `Ctrl+V` | Paste clipboard to Shelf |
+| `Ctrl+Z` | Undo |
+| `Ctrl+A` | Select all |
+| `Ctrl+T` | Cycle theme (System / Dark / Light) |
+| `Delete` / `Backspace` | Remove selected |
+| `Esc` / `Ctrl+W` | Close preview or hide to tray |
+| `Ctrl+Q` | Quit |
 
-## Build & Run
-
-Requires Rust (`rustup` / `cargo`, MSVC toolchain on Windows).
-
-```sh
-cargo run --release
-```
-
-### Headless tests & snapshots
+## Build from Source
 
 ```sh
 cargo test
-cargo run -- --scene populated --snap preview.png --settle --scale 2
+cargo build --release
 ```
 
 ## License

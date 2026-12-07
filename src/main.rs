@@ -5,9 +5,11 @@ mod icons;
 mod model;
 mod storage;
 mod ui;
+mod updater;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rune::{
     App, AppHandle, AppSpec, Key, KeyEvent, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx,
@@ -15,6 +17,7 @@ use rune::{
 };
 
 use model::{State, Tab, ThemeMode};
+use updater::{ReleaseInfo, UpdateStatus};
 
 fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     match ev.key {
@@ -134,8 +137,73 @@ fn tray_menu() -> Vec<TrayItem> {
         TrayItem::action("theme", "Switch Theme"),
         TrayItem::action("clear", "Clear Unlocked"),
         TrayItem::Separator,
+        TrayItem::action("update", "Check for Updates"),
         TrayItem::action("quit", "Quit"),
     ]
+}
+
+fn trigger_update_check(handle: AppHandle<State>, apply_if_found: bool) {
+    handle.update(|s, _| {
+        if matches!(s.update, UpdateStatus::Idle | UpdateStatus::Failed) {
+            s.update = UpdateStatus::Checking;
+        }
+    });
+    std::thread::spawn(move || match updater::check_latest() {
+        Ok(Some(info)) => {
+            if apply_if_found {
+                let downloading = info.clone();
+                handle.update(move |s, _| {
+                    s.update = UpdateStatus::Downloading(downloading);
+                });
+                match updater::download_and_apply(&info) {
+                    Ok(()) => handle.quit(),
+                    Err(_) => {
+                        let fallback_url = info.html_url.clone();
+                        handle.update(move |s, _| {
+                            s.update = UpdateStatus::Available(info);
+                        });
+                        updater::open_release_page(&fallback_url);
+                    }
+                }
+            } else {
+                handle.update(move |s, _| {
+                    if !s.update.is_downloading() {
+                        s.update = UpdateStatus::Available(info);
+                    }
+                });
+            }
+        }
+        Ok(None) => {
+            handle.update(|s, _| {
+                if !s.update.is_downloading() {
+                    s.update = UpdateStatus::Idle;
+                }
+            });
+        }
+        Err(_) => {
+            handle.update(|s, _| {
+                if matches!(s.update, UpdateStatus::Checking) {
+                    s.update = UpdateStatus::Failed;
+                }
+            });
+        }
+    });
+}
+
+fn spawn_background_update_loop(handle: AppHandle<State>) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(3));
+        loop {
+            if let Ok(Some(info)) = updater::check_latest() {
+                handle.update(move |s, _| {
+                    if !s.update.is_downloading() {
+                        s.update = UpdateStatus::Available(info);
+                    }
+                });
+            }
+            std::thread::sleep(Duration::from_secs(6 * 60 * 60));
+        }
+    });
 }
 
 fn init_state() -> State {
@@ -151,6 +219,10 @@ fn main() {
     rune::prewarm_gpu();
 
     let headless = is_headless();
+    if !headless {
+        updater::cleanup_old_binary();
+    }
+
     let spec = AppSpec::<State> {
         setup: Some(|s, waker| s.init_image_cache(waker)),
         on_key: Some(on_key),
@@ -186,6 +258,16 @@ fn main() {
                 s.populate_demo_scene();
                 s.tab = Tab::Clipboard;
             }),
+            ("update", |s| {
+                s.persist = false;
+                s.settings.theme = ThemeMode::Dark;
+                s.populate_demo_scene();
+                s.update = UpdateStatus::Available(ReleaseInfo {
+                    version: "v1.2.0".into(),
+                    download_url: "https://github.com/Ray-d3v/shelf/releases/latest/download/shelf-portable-win64.exe".into(),
+                    html_url: "https://github.com/Ray-d3v/shelf/releases/latest".into(),
+                });
+            }),
         ],
         ..AppSpec::new("Shelf", (264.0, 420.0), init_state, ui::view)
     };
@@ -204,9 +286,11 @@ fn main() {
     let handle_for_win = app.handle();
     app = app.on_window(move |win| {
         let win = win.clone();
+        let state_handle = handle_for_win.clone();
         handle_for_win.update(move |s, _| {
             win.set_always_on_top(s.settings.always_on_top);
             s.window = Some(win);
+            s.app_handle = Some(state_handle);
         });
     });
 
@@ -218,6 +302,7 @@ fn main() {
             "Show or hide Shelf",
             move |_, _| toggle_window(&handle_for_shortcut),
         );
+        spawn_background_update_loop(app.handle());
     }
 
     let tray_slot: Arc<Mutex<Option<Tray>>> = Arc::new(Mutex::new(None));
@@ -236,6 +321,7 @@ fn main() {
                 }
                 "theme" => tray_handle.update(|s, _| s.cycle_theme()),
                 "clear" => tray_handle.update(|s, _| s.clear_unlocked()),
+                "update" => trigger_update_check(tray_handle.clone(), true),
                 "quit" => tray_handle.quit(),
                 _ => {}
             },
@@ -331,5 +417,21 @@ mod tests {
         rt.frame(3.0 / 60.0);
         assert_eq!(rt.state.tab, Tab::Clipboard);
         assert!(rt.find("clipboard-list").is_some());
+    }
+
+    #[test]
+    fn update_icon_only_appears_when_release_is_available() {
+        let mut rt = run();
+        assert!(rt.find("btn-update").is_none());
+
+        rt.update(|s, _| {
+            s.update = UpdateStatus::Available(ReleaseInfo {
+                version: "v1.2.0".into(),
+                download_url: "https://example.com/shelf-portable-win64.exe".into(),
+                html_url: "https://github.com/Ray-d3v/shelf/releases/tag/v1.2.0".into(),
+            });
+        });
+        rt.frame(1.0 / 60.0);
+        assert!(rt.find("btn-update").is_some());
     }
 }

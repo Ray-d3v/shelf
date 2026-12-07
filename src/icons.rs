@@ -77,3 +77,9 @@ pub static COPY: Icon = Icon {
     view: 24.0,
     body: r#"<rect x="9" y="9" width="10.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M5.5 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>"#,
 };
+
+pub static UPDATE: Icon = Icon {
+    name: "update",
+    view: 24.0,
+    body: r#"<path d="M12 4.5v11m0 0-4-4m4 4 4-4M5.5 19h13" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
